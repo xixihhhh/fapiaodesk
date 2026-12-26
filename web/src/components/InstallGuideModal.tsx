@@ -64,14 +64,14 @@ export function InstallGuideModal({ lang, swReady, onClose }: InstallGuideModalP
                 {lang === 'zh' ? '命令行离线批处理 (Node.js >= 20)' : 'Local CLI Batch Mode (Node.js >= 20)'}
               </strong>
               <code className="fd-code-pill mono" style={{ wordBreak: 'break-all' }}>
-                npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk scan ./invoices --cap 1500
+                npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk pack ./invoices --cap 1500 --zip bundle.zip
               </code>
             </div>
           </div>
         </div>
 
         <div className="fd-modal-foot">
-          <span className="fd-card-sub">FapiaoDesk v0.3.0 · MIT</span>
+          <span className="fd-card-sub">FapiaoDesk v0.4.0 · MIT</span>
           <button type="button" className="fd-btn fd-btn-primary" onClick={onClose}>
             {lang === 'zh' ? '知道了' : 'Got it'}
           </button>

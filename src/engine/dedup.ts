@@ -10,6 +10,12 @@ import {
 } from './types.js';
 import { formatCNY } from './money.js';
 import { pairItineraries } from './pairing.js';
+import {
+  evaluateReimbursementPolicy,
+  isPersonalBuyerName,
+  isValidCorporateTaxId,
+  type ReimbursementPolicy,
+} from './policy.js';
 
 /**
  * Canonical deduplication key:
@@ -109,8 +115,10 @@ export interface AuditOptions {
   companyProfile: CompanyProfile;
   historyLedger: readonly LedgerEntry[];
   pairing?: PairingResult;
-  /** Reference "today" date YYYY-MM-DD for deterministic stale-invoice checks */
+  /** Reference "today" date YYYY-MM-DD for deterministic stale-invoice & cross-year checks */
   referenceDate?: string;
+  /** Optional Enterprise Reimbursement Policy Engine configuration */
+  policy?: ReimbursementPolicy;
 }
 
 /**
@@ -197,20 +205,29 @@ export function auditBatch(
       }
 
       // 3. Buyer Tax ID verification (抬头税号核验)
+      // When policy.requireCorporateBuyerTaxId is active, policy.ts handles empty/personal/malformed tax IDs cleanly;
+      // dedup.ts still verifies non-empty corporate tax IDs against companyProfile.taxId.
       const docTaxId = normalizeTaxId(doc.buyerTaxId);
+      const policyHandlesMissingOrPersonal = Boolean(options.policy?.requireCorporateBuyerTaxId);
       if (companyProfile.strictTaxIdCheck && expectedTaxId) {
         if (!docTaxId) {
-          addIssue({
-            id: nextId(),
-            code: 'BUYER_TAX_ID_MISMATCH',
-            severity: 'blocker',
-            documentId: doc.id,
-            titleZh: '缺少购买方税号',
-            titleEn: 'Missing Buyer Tax ID',
-            detailZh: `该发票购买方税号为空（可能为个人抬头「${doc.buyerName || '未知'}」），本司要求税号为 ${expectedTaxId}。`,
-            detailEn: `Buyer Tax ID is missing (buyer: "${doc.buyerName || 'Unknown'}"). Expected ${expectedTaxId}.`,
-          });
-        } else if (docTaxId !== expectedTaxId) {
+          if (!policyHandlesMissingOrPersonal) {
+            addIssue({
+              id: nextId(),
+              code: 'BUYER_TAX_ID_MISMATCH',
+              severity: 'blocker',
+              documentId: doc.id,
+              titleZh: '缺少购买方税号',
+              titleEn: 'Missing Buyer Tax ID',
+              detailZh: `该发票购买方税号为空（可能为个人抬头「${doc.buyerName || '未知'}」），本司要求税号为 ${expectedTaxId}。`,
+              detailEn: `Buyer Tax ID is missing (buyer: "${doc.buyerName || 'Unknown'}"). Expected ${expectedTaxId}.`,
+            });
+          }
+        } else if (
+          docTaxId !== expectedTaxId &&
+          (!policyHandlesMissingOrPersonal ||
+            (isValidCorporateTaxId(docTaxId) && !isPersonalBuyerName(doc.buyerName)))
+        ) {
           addIssue({
             id: nextId(),
             code: 'BUYER_TAX_ID_MISMATCH',
@@ -285,8 +302,8 @@ export function auditBatch(
         });
       }
 
-      // 8. Stale invoice date check
-      if (companyProfile.maxInvoiceAgeDays > 0 && doc.issueDate) {
+      // 8. Stale invoice date check (delegated to Enterprise Policy Engine when policy is supplied)
+      if (!options.policy && companyProfile.maxInvoiceAgeDays > 0 && doc.issueDate) {
         const refTs = Date.parse(referenceDate);
         const docTs = Date.parse(doc.issueDate);
         if (Number.isFinite(refTs) && Number.isFinite(docTs)) {
@@ -361,6 +378,17 @@ export function auditBatch(
     }
   }
 
+  // 11. Enterprise Reimbursement Policy Engine rules (cross-year, stale, category caps, personal/missing tax ID)
+  if (options.policy) {
+    const policyIssues = evaluateReimbursementPolicy(records, options.policy, {
+      referenceDate,
+      startSeq: seq,
+    });
+    for (const pIssue of policyIssues) {
+      addIssue(pIssue);
+    }
+  }
+
   // Aggregate counters & financials (NOTE: itineraries never double-count into reimbursement totals!)
   const blockerDocIds = new Set<string>();
   const warningDocIds = new Set<string>();
@@ -369,6 +397,7 @@ export function auditBatch(
   let infoCount = 0;
   let duplicateCount = 0;
   let taxMismatchCount = 0;
+  let policyViolationCount = 0;
 
   for (const issue of issues) {
     if (issue.severity === 'blocker') {
@@ -383,8 +412,20 @@ export function auditBatch(
     if (issue.code === 'DUPLICATE_IN_BATCH' || issue.code === 'DUPLICATE_IN_LEDGER') {
       duplicateCount += 1;
     }
-    if (issue.code === 'BUYER_TAX_ID_MISMATCH') {
+    if (
+      issue.code === 'BUYER_TAX_ID_MISMATCH' ||
+      issue.code === 'PERSONAL_OR_MISSING_BUYER_TAX_ID'
+    ) {
       taxMismatchCount += 1;
+    }
+    if (
+      issue.code === 'CROSS_YEAR_INVOICE' ||
+      issue.code === 'STALE_INVOICE_DATE' ||
+      issue.code === 'CATEGORY_SINGLE_CAP_EXCEEDED' ||
+      issue.code === 'CATEGORY_DAILY_CAP_EXCEEDED' ||
+      issue.code === 'PERSONAL_OR_MISSING_BUYER_TAX_ID'
+    ) {
+      policyViolationCount += 1;
     }
   }
 
@@ -448,6 +489,7 @@ export function auditBatch(
     clearCount,
     duplicateCount,
     taxMismatchCount,
+    policyViolationCount,
     selectedInvoiceCount,
     selectedItineraryCount,
     selectedTotalCents,

@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="docs/assets/demo.gif" alt="FapiaoDesk 报销台 v0.3.0 实机动态演示 — 真中文 PDF 解析、发票截图二维码扫描、实时零上传隐私审计、跨月重报红牌拦截、DP 精确凑额与 A4 双联拼版" width="100%" />
+<img src="docs/assets/demo.gif" alt="FapiaoDesk 报销台 v0.4.0 实机动态演示 — 一键打包财务交单 ZIP、企业报销风控规则引擎、真中文 PDF 解析、发票截图二维码扫描、跨月重报红牌拦截与 DP 精确凑额" width="100%" />
 
 # FapiaoDesk 报销台
 
 **100% 本地离线数电票（XML / OFD / 真中文 PDF / 发票截图二维码）与网约车行程单报销工作台**
 
-*`pdfjs-dist` 真中文 PDF 解析 · 微信发票截图二维码本地扫描 · 实时零上传隐私审计弹窗 · 390px 手机端单手底栏导航 · 多公司抬头一键切换 · 20 位数电票跨月防重 · DP 精确凑额 · A4 无损拼版 & 财务 Excel 导出*
+*一键打包财务交单压缩包 (`.zip`) · 企业报销风控规则引擎 · `pdfjs-dist` 真中文 PDF 解析与加密 PDF 本地解锁 · 剪贴板 `Ctrl+V` 二维码截图快录 · 实时零上传隐私审计 · 20 位数电票跨月防重 · DP 精确凑额 · A4 无损拼版 & 财务 Excel 导出*
 
 **免费、开源（MIT）、零云端上传的 WPS 发票助手 / 扫描全能王本地替代方案**
 
@@ -28,21 +28,21 @@
 - 更让人不安的是，公司税号、差旅路线、消费商户和报销明细全都要上传到第三方云端服务器；
 - 多主体集团员工/自由顾问经常要在总公司、子公司税号之间来回切抬头，用 Excel 手工凑 `¥1,500` 额度算到眼花，20 位数电票号一打开还会变成 `2.5112E+19` 科学计数法！
 
-**FapiaoDesk v0.3.0（报销台）** 采用 **100% 纯本地确定性 TypeScript 引擎**（零网络上传、零外链 CDN、零大模型幻觉、全程整数「分」运算杜绝浮点误差），同时提供 **桌面 & 手机端自适应离线 PWA 工作台** 与 **零 404 CLI 批处理工具**。
+**FapiaoDesk v0.4.0（报销台）** 采用 **100% 纯本地确定性 TypeScript 引擎**（零网络上传、零外链 CDN、零大模型幻觉、全程整数「分」运算杜绝浮点误差），同时提供 **桌面 & 手机端自适应离线 PWA 工作台** 与 **零 404 CLI 批处理工具**。
 
-### v0.3.0 生产级新增能力
+### v0.4.0 生产级新增能力
 
-- **真中文 PDF 坐标解析（`pdfjs-dist` 全本地离线打包）**：内置 `pdfjs-dist` 与全本地打包的 Worker 及中文 GB CMap（零外链 CDN，同步写入 `sw.js` 离线缓存），提取真实文字与坐标矩阵（`str` / `transform`），按 Y 坐标聚类还原多栏阅读行，在浏览器与 Node CLI 双端可靠解析税务局压缩 CIDFont 数电票 PDF 与滴滴 / 12306 行程单。
-- **微信发票截图 / 纸质发票照片直接扫码入账（`jsqr` + `BarcodeDetector`）**：拖放区与导入框原生支持 `PNG / JPEG / WebP` 图片；丢入微信发票截图或拍照纸质票，在浏览器内存自动调用原生 `BarcodeDetector` 与纯 JS `jsqr`（自动扫描左上角国税二维码区域），直接解码官方发票二维码串并进入台账、跨月查重与税号合规审计。
-- **可点击「100% 本地离线 · 零上传」实时隐私审计弹窗**：点击顶栏绿色隐私徽章即可展开由 `PerformanceObserver` 驱动的细线审计弹窗，实时展示 `Uploaded Bytes: 0 B · External Requests: 0` 及飞行模式断网验真提示。
-- **浏览器语言自动识别**：严格按 `URL ?lang=zh|en` → `localStorage` → `navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'` 自动适配中英文界面。
-- **390px 手机端单手底栏导航与响应式布局**：新增底部四标签固定导航（`台账 / 凑单 / A4 拼版 / 防重库`）、紧凑 2×2 KPI 带与零横向溢出排版，手机端单手即可流畅查重、凑单与导出。
-- **零 404 GitHub Release `npx` 命令**：文档与离线安装引导内的所有 CLI 命令均直指官方 Release 归档包，开箱即跑不报 404。
+- **一键打包财务交单压缩包（`.zip`）**：纯本地打包直发人事 / 财务的标准压缩包，内含 `01_报销明细汇总.xlsx`（3 工作表含公式）、`02_A4省纸排版打印.pdf`（含封面汇总单与 15mm 装订边）以及 `03_原始发票凭证/`（全部已选原始发票与行程单自动规范重命名为 `YYYY-MM-DD_<类别>_¥<金额>_<销方简称>.<ext>`，UTF-8 无乱码且自动防重名）。Web 端一键点击（快捷键 `B`）或 CLI `fapiaodesk pack --zip` 直接生成。
+- **企业报销风控规则引擎（`标准互联网 / 严格财务 / 自定义`）**：100% 纯本地运行并持久化在浏览器 `localStorage`，内置 4 大高频财务退单拦截规则：**跨年发票拦截**、**超期发票提醒（默认 180 / 90 天）**、**餐费·交通·住宿单笔与单日限额预警**、**个人抬头或缺失税号校验**；Web 端折叠规则栏即时联动台账红黄牌，CLI 支持 `--policy strict --target-year 2025` 自动化检查。
+- **剪贴板 `Ctrl+V / Cmd+V` 截图粘贴 & 加密 PDF 本地解锁**：在工作台任意位置直接粘贴微信 / 支付宝发票二维码截图即可自动识别入账；遇到密码保护的 PDF 发票弹出纯本地内存解锁框（密码绝不上传或落盘）。
+- **微信 / 小红书内置浏览器提示、PWA `file_handlers` 与 iPhone 安全区适配**：内置浏览器引导「在浏览器打开」、支持操作系统右键/双击文件直开、适配刘海屏 `viewport-fit=cover`。
 
 ### 核心能力一览
 
-| 痛点场景 | FapiaoDesk v0.3.0 本地确定性方案 |
+| 痛点场景 | FapiaoDesk v0.4.0 本地确定性方案 |
 | :--- | :--- |
+| **一键交财务/人事归档** | **一键打包 `.zip`**：自动整合 `01_报销明细汇总.xlsx` + `02_A4省纸排版打印.pdf` + `03_原始发票凭证/` 规范重命名原件 |
+| **企业差旅与税务合规规则** | **企业风控规则引擎（标准互联网 / 严格财务 / 自定义）**：跨年拦截 + 超期天数提醒 + 餐/交/住单笔与单日限额 + 个人抬头拦截 |
 | **敏感税务文件隐私** | **100% 离线 PWA + 顶栏可点实时 `PerformanceObserver` 零上传审计弹窗**，开飞行模式照常工作 |
 | **真中文 PDF / XML / OFD / 截图二维码** | `pdfjs-dist` 本地解析压缩 CIDFont 中文 PDF + `jsqr` 识别发票截图二维码 + 国税 XML & OFD ZIP |
 | **多公司抬头税号核验** | 保存多套总/子公司税号，顶栏一键切换即时重跑全批合规核验，自动拦截个人抬头 / 错抬头 |
@@ -75,29 +75,37 @@
 
 ```bash
 # 查看帮助（免全局安装）
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk --help
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk --help
 
 # 1. 在本地生成 16 份真实感 12 月报销包（真实 XML / OFD ZIP / FlateDecode PDF）
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk demo ./dec-invoices
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk demo ./dec-invoices
 
-# 2. 扫描目录（含 pdfjs-dist 真中文 PDF）、跨月查重、核验企业税号（CI 遇阻断返回退出码 2）
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk scan ./dec-invoices \
+# 2. 扫描目录 + 开启企业严格财务风控规则 + 跨月查重（遇阻断返回退出码 2）
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk scan ./dec-invoices \
   --ledger ./dec-invoices/seed-ledger.json \
   --buyer-tax-id 91110108MA01FAPIAO \
+  --policy strict --target-year 2025 --reference-date 2025-12-26 \
   --fail-on-blocker
 
-# 3. 二维码串快录（支持单条字符串或每行一条的 .qr / .txt 文件）
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk qr "01,32,,25121100000097531024,248.00,20251220,,A7C4 | 销方=北京大董烤鸭店 | 税率=6%" \
+# 3. 一键打包财务交单压缩包 (.zip：含 Excel + A4 拼版 PDF + 自动重命名原始发票凭证目录)
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk pack ./dec-invoices \
+  --ledger ./dec-invoices/seed-ledger.json \
+  --buyer-tax-id 91110108MA01FAPIAO \
+  --cap 1500 \
+  --zip ./out/12月财务交单包.zip
+
+# 4. 二维码串快录（支持单条字符串或每行一条的 .qr / .txt 文件）
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk qr "01,32,,25121100000097531024,248.00,20251220,,A7C4 | 销方=北京大董烤鸭店 | 税率=6%" \
   --buyer-tax-id 91110108MA01FAPIAO
 
-# 4. 动态规划精确凑额 ¥1,500.00（输出 Top-3 最优发票组合）
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk match ./dec-invoices \
+# 5. 动态规划精确凑额 ¥1,500.00（输出 Top-3 最优发票组合）
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk match ./dec-invoices \
   --ledger ./dec-invoices/seed-ledger.json \
   --buyer-tax-id 91110108MA01FAPIAO \
   --cap 1500
 
-# 5. 一键导出财务 3 表 Excel (.xlsx)、UTF-8 BOM CSV 与 A4 双联可打印 PDF
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk export ./dec-invoices \
+# 6. 一键导出财务 3 表 Excel (.xlsx)、UTF-8 BOM CSV 与 A4 双联可打印 PDF
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk export ./dec-invoices \
   --ledger ./dec-invoices/seed-ledger.json \
   --buyer-tax-id 91110108MA01FAPIAO \
   --cap 1500 \
@@ -107,12 +115,12 @@ npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0
   --csv ./out/12月报销明细.csv \
   --pdf ./out/12月A4拼版打印.pdf
 
-# 6. 将合规已报销发票归档至本地防重库，下月自动拦截重复报销
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk scan ./dec-invoices --buyer-tax-id 91110108MA01FAPIAO --commit "2025年12月差旅报销"
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk ledger list
+# 7. 将合规已报销发票归档至本地防重库，下月自动拦截重复报销
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk scan ./dec-invoices --buyer-tax-id 91110108MA01FAPIAO --commit "2025年12月差旅报销"
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk ledger list
 
 # 可选：从 GitHub Release 归档包全局安装
-npm install -g https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz
+npm install -g https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz
 ```
 
 ---
@@ -126,7 +134,7 @@ npm install -g https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/f
 | `D` | 一键加载 12 月真实感报销包（16 份真实文件） |
 | `M` | 一键应用当前 `#1` 最优 DP 凑额组合 |
 | `N` | 手工补录纸质或电子发票 |
-| `E` / `P` | 立即导出财务 `.xlsx` / 立即导出 A4 拼版 `.pdf` |
+| `E` / `P` / `B` | 立即导出财务 `.xlsx` / 导出 A4 拼版 `.pdf` / 一键打包财务交单 `.zip` |
 | `T` / `L` | 切换暖雪花石浅色与曜石黑深色 · 切换中英文界面 |
 | `?` | 打开快捷键速查面板 |
 

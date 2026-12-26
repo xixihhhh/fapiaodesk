@@ -22,7 +22,11 @@ export type AuditIssueCode =
   | 'AMOUNT_MATH_MISMATCH'
   | 'NEGATIVE_RED_INVOICE'
   | 'INVALID_INVOICE_NUMBER'
-  | 'STALE_INVOICE_DATE';
+  | 'STALE_INVOICE_DATE'
+  | 'CROSS_YEAR_INVOICE'
+  | 'CATEGORY_SINGLE_CAP_EXCEEDED'
+  | 'CATEGORY_DAILY_CAP_EXCEEDED'
+  | 'PERSONAL_OR_MISSING_BUYER_TAX_ID';
 
 export interface ItineraryRouteItem {
   index: number;
@@ -163,6 +167,7 @@ export interface AuditReport {
   clearCount: number;
   duplicateCount: number;
   taxMismatchCount: number;
+  policyViolationCount: number;
   selectedInvoiceCount: number;
   selectedItineraryCount: number;
   selectedTotalCents: number;

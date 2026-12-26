@@ -13,3 +13,5 @@ export * from './engine/qr-parser.js';
 export * from './engine/qr-image.js';
 export * from './engine/backup.js';
 export * from './engine/privacy-audit.js';
+export * from './engine/policy.js';
+export * from './engine/reimbursement-zip.js';

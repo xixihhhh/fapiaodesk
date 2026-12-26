@@ -19,6 +19,7 @@ import {
   Link2,
   MonitorDown,
   Moon,
+  Package,
   Pencil,
   Plus,
   Printer,
@@ -59,6 +60,14 @@ import {
 import { matchBudget } from '@engine/knapsack';
 import { buildImpositionPlan } from '@engine/imposition';
 import { exportFinanceCsv, exportFinanceXlsx, exportImposedA4Pdf } from '@engine/export';
+import {
+  normalizeReimbursementPolicy,
+  type ReimbursementPolicy,
+} from '@engine/policy';
+import {
+  buildReimbursementZip,
+  type OriginalVoucherSource,
+} from '@engine/reimbursement-zip';
 import { buildRealisticDemoBatch } from '@engine/samples';
 import {
   getActiveProfile,
@@ -83,6 +92,7 @@ import { ShortcutsModal } from './components/ShortcutsModal';
 import { PrivacyAuditPopover } from './components/PrivacyAuditPopover';
 import { WebViewGuardBanner } from './components/WebViewGuardBanner';
 import { PdfPasswordModal } from './components/PdfPasswordModal';
+import { PolicyEngineBar } from './components/PolicyEngineBar';
 import {
   detectInAppWebView,
   extractClipboardImageFiles,
@@ -112,6 +122,7 @@ const STORAGE_KEYS = {
   profile: 'fapiaodesk_v1_profile',
   profileStore: 'fapiaodesk_v2_profiles',
   imposition: 'fapiaodesk_v1_imposition',
+  policy: 'fapiaodesk_v4_policy',
   theme: 'fapiaodesk_v1_theme',
   lang: 'fapiaodesk_v1_lang',
   cap: 'fapiaodesk_v1_cap_cents',
@@ -148,19 +159,38 @@ function initState() {
   const legacyProfile = safeLoadJson<CompanyProfile>(STORAGE_KEYS.profile);
 
   const profileStore = normalizeProfileStore(savedProfileStore, legacyProfile);
+  const demo = buildRealisticDemoBatch();
 
+  // Map built-in demo file bytes by fileName so Finance ZIP always bundles real XML/OFD/PDF originals
+  const demoBytesByFileName = new Map<string, OriginalVoucherSource>();
+  for (const f of demo.files) {
+    const ext = f.fileName.includes('.') ? f.fileName.slice(f.fileName.lastIndexOf('.') + 1) : '';
+    demoBytesByFileName.set(f.fileName, { bytes: f.bytes, ext });
+  }
+
+  const initialOriginalFiles = new Map<string, OriginalVoucherSource>();
   if (savedRecords && savedRecords.length > 0) {
+    for (const r of savedRecords) {
+      const match = demoBytesByFileName.get(r.fileName);
+      if (match) initialOriginalFiles.set(r.id, match);
+    }
     return {
       records: savedRecords,
       ledger: savedLedger ?? [],
       profileStore,
+      initialOriginalFiles,
     };
   }
-  const demo = buildRealisticDemoBatch();
+
+  for (const r of demo.parsedRecords) {
+    const match = demoBytesByFileName.get(r.fileName);
+    if (match) initialOriginalFiles.set(r.id, match);
+  }
   return {
     records: demo.parsedRecords,
     ledger: savedLedger && savedLedger.length > 0 ? savedLedger : demo.seedHistoryLedger,
     profileStore,
+    initialOriginalFiles,
   };
 }
 
@@ -185,10 +215,14 @@ export default function App() {
   const [historyLedger, setHistoryLedger] = useState<LedgerEntry[]>(initial.ledger);
   const [profileStore, setProfileStore] = useState<ProfileStoreState>(initial.profileStore);
   const companyProfile = useMemo(() => getActiveProfile(profileStore), [profileStore]);
+  const [policy, setPolicy] = useState<ReimbursementPolicy>(() =>
+    normalizeReimbursementPolicy(safeLoadJson<ReimbursementPolicy>(STORAGE_KEYS.policy)),
+  );
   const [impConfig, setImpConfig] = useState<ImpositionConfig>(() => {
     const saved = safeLoadJson<ImpositionConfig>(STORAGE_KEYS.imposition);
     return saved ? { ...DEFAULT_IMPOSITION_CONFIG, ...saved } : DEFAULT_IMPOSITION_CONFIG;
   });
+  const originalFilesRef = useRef<Map<string, OriginalVoucherSource>>(initial.initialOriginalFiles);
 
   // Ledger filtering
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
@@ -402,10 +436,15 @@ export default function App() {
   }, [impConfig]);
 
   useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.policy, JSON.stringify(policy));
+  }, [policy]);
+
+  useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.cap, String(capCents));
   }, [capCents]);
 
   // Core deterministic engine pipelines (memoized)
+  const referenceDate = '2025-12-26';
   const pairing = useMemo(() => pairItineraries(records), [records]);
 
   const auditReport = useMemo(
@@ -414,9 +453,10 @@ export default function App() {
         companyProfile,
         historyLedger,
         pairing,
-        referenceDate: '2025-12-26',
+        policy,
+        referenceDate,
       }),
-    [records, companyProfile, historyLedger, pairing],
+    [records, companyProfile, historyLedger, pairing, policy],
   );
 
   const pinnedIds = useMemo(
@@ -537,7 +577,8 @@ export default function App() {
           companyProfile,
           historyLedger,
           pairing: nextPairing,
-          referenceDate: '2025-12-26',
+          policy,
+          referenceDate,
         });
         return next.map((r) =>
           imported.some((p) => p.id === r.id) && nextAudit.blockerDocIds.has(r.id)
@@ -559,7 +600,7 @@ export default function App() {
     const json = serializeBackup({
       ledger: historyLedger,
       profileStore,
-      appVersion: '0.3.0',
+      appVersion: '0.4.0',
     });
     downloadBlob(
       new TextEncoder().encode(json),
@@ -598,6 +639,17 @@ export default function App() {
 
   const handleLoadDemo = useCallback(() => {
     const demo = buildRealisticDemoBatch();
+    const byName = new Map<string, OriginalVoucherSource>();
+    for (const f of demo.files) {
+      const ext = f.fileName.includes('.') ? f.fileName.slice(f.fileName.lastIndexOf('.') + 1) : '';
+      byName.set(f.fileName, { bytes: f.bytes, ext });
+    }
+    const nextOrig = new Map<string, OriginalVoucherSource>();
+    for (const r of demo.parsedRecords) {
+      const match = byName.get(r.fileName);
+      if (match) nextOrig.set(r.id, match);
+    }
+    originalFilesRef.current = nextOrig;
     setRecords(demo.parsedRecords);
     setHistoryLedger((prev) => mergeLedgerEntries(prev, demo.seedHistoryLedger));
     setProfileStore((prev) => {
@@ -624,7 +676,8 @@ export default function App() {
           companyProfile,
           historyLedger,
           pairing: nextPairing,
-          referenceDate: '2025-12-26',
+          policy,
+          referenceDate,
         });
         return next.map((r) =>
           parsed.some((p) => p.id === r.id) && nextAudit.blockerDocIds.has(r.id)
@@ -655,6 +708,11 @@ export default function App() {
               buyerTaxId: companyProfile.taxId,
             });
             if (qrRes.ok && qrRes.record) {
+              const rawBytes = new Uint8Array(await file.arrayBuffer());
+              const ext = file.name.includes('.')
+                ? file.name.slice(file.name.lastIndexOf('.') + 1).toLowerCase()
+                : 'png';
+              originalFilesRef.current.set(qrRes.record.id, { bytes: rawBytes, ext });
               parsed.push(qrRes.record);
               qrImageCount += 1;
             } else {
@@ -665,6 +723,10 @@ export default function App() {
             const bytes = new Uint8Array(buf);
             try {
               const { record } = await parseDocumentBytesAsync(bytes, file.name);
+              const ext = file.name.includes('.')
+                ? file.name.slice(file.name.lastIndexOf('.') + 1).toLowerCase()
+                : record.format;
+              originalFilesRef.current.set(record.id, { bytes, ext });
               parsed.push(record);
             } catch (err) {
               if (isPdfPasswordError(err)) {
@@ -738,6 +800,7 @@ export default function App() {
         const { record } = await parseDocumentBytesAsync(current.bytes, current.fileName, {
           password,
         });
+        originalFilesRef.current.set(record.id, { bytes: current.bytes, ext: 'pdf' });
         appendParsedRecords([record]);
         setPendingEncryptedPdfs((prev) => prev.slice(1));
         showToast(t.pdfUnlockedToast.replace('{name}', current.fileName));
@@ -843,6 +906,34 @@ export default function App() {
     );
     setAppliedRank(null);
   }, [auditReport.blockerDocIds]);
+
+  const handleExportFinanceZip = useCallback(() => {
+    const selectedCount = records.filter((r) => r.selected).length;
+    if (selectedCount === 0) {
+      showToast(
+        lang === 'zh'
+          ? '请先勾选至少一张待报销发票再打包'
+          : 'Select at least one invoice before creating the Finance ZIP bundle',
+      );
+      return;
+    }
+    const bundle = buildReimbursementZip({
+      records,
+      companyProfile,
+      auditReport,
+      pairing,
+      impositionConfig: impConfig,
+      originalFilesById: originalFilesRef.current,
+      batchTitle: impConfig.batchTitle,
+    });
+    const fname = `FapiaoDesk_财务交单包_${new Date().toISOString().slice(0, 10)}.zip`;
+    downloadBlob(bundle.zipBytes, fname, 'application/zip');
+    showToast(
+      lang === 'zh'
+        ? `已打包财务交单包 .zip（Excel + ${bundle.pdfPageCount}页 A4 PDF + ${bundle.voucherCount} 份重命名原件）`
+        : `Packed Finance Bundle .zip (Excel + ${bundle.pdfPageCount}p A4 PDF + ${bundle.voucherCount} renamed originals)`,
+    );
+  }, [auditReport, companyProfile, impConfig, lang, pairing, records, showToast]);
 
   const handleExportXlsx = useCallback(() => {
     const bytes = exportFinanceXlsx({
@@ -966,6 +1057,8 @@ export default function App() {
         handleExportXlsx();
       } else if (e.key.toLowerCase() === 'p') {
         handleExportPdf();
+      } else if (e.key.toLowerCase() === 'b') {
+        handleExportFinanceZip();
       } else if (e.key.toLowerCase() === 't') {
         setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
       } else if (e.key.toLowerCase() === 'l') {
@@ -974,7 +1067,15 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [dpResult.solutions, handleApplyCombo, handleExportPdf, handleExportXlsx, handleLoadDemo, toggleLang]);
+  }, [
+    dpResult.solutions,
+    handleApplyCombo,
+    handleExportFinanceZip,
+    handleExportPdf,
+    handleExportXlsx,
+    handleLoadDemo,
+    toggleLang,
+  ]);
 
   // Budget progress metrics
   const quotaPct = capCents > 0 ? Math.min(130, (auditReport.selectedTotalCents / capCents) * 100) : 0;
@@ -1377,8 +1478,8 @@ export default function App() {
               {impConfig.layout.toUpperCase()} · {impConfig.bindingMarginMm}mm
             </span>
           </div>
-          <div className="fd-kpi-value-row" style={{ justifyContent: 'space-between', gap: 6 }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 7, whiteSpace: 'nowrap' }}>
+          <div className="fd-kpi-value-row fd-kpi-export-row">
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, whiteSpace: 'nowrap', minWidth: 0 }}>
               <span className="fd-kpi-figure mono" style={{ whiteSpace: 'nowrap' }}>
                 {impositionPlan.sheets.length}{' '}
                 <span style={{ fontSize: 12.5, fontWeight: 600 }}>{t.sheetsUnit}</span>
@@ -1387,14 +1488,24 @@ export default function App() {
                 {t.pairedLabel} {pairing.pairedItineraryIds.size}/{totalItinerariesCount}
               </span>
             </div>
-            <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+            <div className="fd-kpi-quick-btns">
+              <button
+                type="button"
+                className="fd-btn fd-btn-sm fd-btn-emerald"
+                data-testid="kpi-export-zip-btn"
+                onClick={handleExportFinanceZip}
+                title={t.exportZip}
+              >
+                <Package size={12} />
+                ZIP
+              </button>
               <button type="button" className="fd-btn fd-btn-sm" onClick={handleExportXlsx}>
-                <FileSpreadsheet size={12.5} />
+                <FileSpreadsheet size={12} />
                 .xlsx
               </button>
               <button type="button" className="fd-btn fd-btn-sm fd-btn-primary" onClick={handleExportPdf}>
-                <Printer size={12.5} />
-                A4 PDF
+                <Printer size={12} />
+                PDF
               </button>
             </div>
           </div>
@@ -1450,6 +1561,18 @@ export default function App() {
                   </div>
                 </div>
               )}
+
+              {/* Enterprise Reimbursement Policy Engine Bar (标准互联网 / 严格财务 / 自定义) */}
+              <PolicyEngineBar
+                lang={lang}
+                policy={policy}
+                auditReport={auditReport}
+                referenceDate={referenceDate}
+                onChangePolicy={(nextPolicy) => {
+                  setPolicy(nextPolicy);
+                  setAppliedRank(null);
+                }}
+              />
 
               <div className="fd-card">
                 {/* Dropzone strip */}
@@ -2071,6 +2194,15 @@ export default function App() {
                 </div>
 
                 <div className="fd-export-bar">
+                  <button
+                    type="button"
+                    className="fd-btn fd-btn-emerald fd-export-zip-hero"
+                    data-testid="export-finance-zip-btn"
+                    onClick={handleExportFinanceZip}
+                  >
+                    <Package size={14} />
+                    {t.exportZip}
+                  </button>
                   <button type="button" className="fd-btn fd-btn-primary" onClick={handleExportPdf}>
                     <Printer size={13.5} />
                     {t.exportPdf}
@@ -2500,6 +2632,14 @@ export default function App() {
               </div>
 
               <div className="fd-setting-group" style={{ borderBottom: 'none' }}>
+                <button
+                  type="button"
+                  className="fd-btn fd-btn-emerald"
+                  onClick={handleExportFinanceZip}
+                >
+                  <Package size={14} />
+                  {t.exportZip}
+                </button>
                 <button type="button" className="fd-btn fd-btn-primary" onClick={handleExportPdf}>
                   <Download size={14} />
                   {t.exportPdf} ({totalPreviewPages}p)

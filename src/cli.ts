@@ -24,11 +24,19 @@ import {
 } from './engine/dedup.js';
 import { matchBudget } from './engine/knapsack.js';
 import { exportFinanceCsv, exportFinanceXlsx, exportImposedA4Pdf } from './engine/export.js';
+import {
+  applyPolicyPreset,
+  type ReimbursementPolicy,
+} from './engine/policy.js';
+import {
+  buildReimbursementZip,
+  type OriginalVoucherSource,
+} from './engine/reimbursement-zip.js';
 import { buildRealisticDemoBatch } from './engine/samples.js';
 import { parseQrBatch } from './engine/qr-parser.js';
 import { validateAndParseBackup } from './engine/backup.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const SUPPORTED_EXTS = new Set(['.xml', '.ofd', '.pdf', '.qr']);
 
 interface ParsedArgs {
@@ -153,10 +161,12 @@ function collectInvoiceFiles(targets: string[]): string[] {
 
 function loadRecordsFromPaths(targets: string[]): {
   records: InvoiceRecord[];
+  originalFilesById: Map<string, OriginalVoucherSource>;
   errors: Array<{ file: string; error: string }>;
 } {
   const files = collectInvoiceFiles(targets);
   const records: InvoiceRecord[] = [];
+  const originalFilesById = new Map<string, OriginalVoucherSource>();
   const errors: Array<{ file: string; error: string }> = [];
 
   for (const f of files) {
@@ -174,20 +184,26 @@ function loadRecordsFromPaths(targets: string[]): {
         const bytes = new Uint8Array(fs.readFileSync(f));
         const { record } = parseDocumentBytes(bytes, path.basename(f));
         records.push(record);
+        originalFilesById.set(record.id, {
+          bytes,
+          ext: path.extname(f).replace(/^\./, '').toLowerCase(),
+        });
       }
     } catch (err) {
       errors.push({ file: f, error: (err as Error).message });
     }
   }
-  return { records, errors };
+  return { records, originalFilesById, errors };
 }
 
 async function loadRecordsFromPathsAsync(targets: string[]): Promise<{
   records: InvoiceRecord[];
+  originalFilesById: Map<string, OriginalVoucherSource>;
   errors: Array<{ file: string; error: string }>;
 }> {
   const files = collectInvoiceFiles(targets);
   const records: InvoiceRecord[] = [];
+  const originalFilesById = new Map<string, OriginalVoucherSource>();
   const errors: Array<{ file: string; error: string }> = [];
 
   for (const f of files) {
@@ -205,12 +221,67 @@ async function loadRecordsFromPathsAsync(targets: string[]): Promise<{
         const bytes = new Uint8Array(fs.readFileSync(f));
         const { record } = await parseDocumentBytesAsync(bytes, path.basename(f));
         records.push(record);
+        originalFilesById.set(record.id, {
+          bytes,
+          ext: path.extname(f).replace(/^\./, '').toLowerCase(),
+        });
       }
     } catch (err) {
       errors.push({ file: f, error: (err as Error).message });
     }
   }
-  return { records, errors };
+  return { records, originalFilesById, errors };
+}
+
+function buildPolicyFromFlags(flags: Record<string, string | boolean>): ReimbursementPolicy | undefined {
+  const hasPolicyFlag =
+    typeof flags['policy'] === 'string' ||
+    typeof flags['target-year'] === 'string' ||
+    typeof flags['max-age-days'] === 'string' ||
+    typeof flags['dining-cap'] === 'string' ||
+    typeof flags['transport-cap'] === 'string' ||
+    typeof flags['lodging-cap'] === 'string';
+
+  if (!hasPolicyFlag) return undefined;
+
+  const presetRaw = typeof flags['policy'] === 'string' ? flags['policy'].toLowerCase() : 'standard';
+  const presetId: 'standard' | 'strict' = presetRaw === 'strict' ? 'strict' : 'standard';
+  const policy = applyPolicyPreset(presetId);
+  let customized = false;
+
+  if (typeof flags['target-year'] === 'string') {
+    const yr = Number.parseInt(flags['target-year'], 10);
+    if (Number.isInteger(yr) && yr >= 2000 && yr <= 2100) {
+      policy.targetYear = yr;
+    }
+  }
+  if (typeof flags['max-age-days'] === 'string') {
+    const days = Number.parseInt(flags['max-age-days'], 10);
+    if (Number.isFinite(days) && days >= 0) {
+      policy.maxInvoiceAgeDays = days;
+      policy.staleDaysEnabled = days > 0;
+      customized = true;
+    }
+  }
+  if (typeof flags['dining-cap'] === 'string') {
+    const c = yuanToCents(flags['dining-cap']);
+    policy.categoryCaps.dining.singleItemCapCents = c;
+    customized = true;
+  }
+  if (typeof flags['transport-cap'] === 'string') {
+    const c = yuanToCents(flags['transport-cap']);
+    policy.categoryCaps.transport.singleItemCapCents = c;
+    customized = true;
+  }
+  if (typeof flags['lodging-cap'] === 'string') {
+    const c = yuanToCents(flags['lodging-cap']);
+    policy.categoryCaps.lodging.singleItemCapCents = c;
+    customized = true;
+  }
+  if (customized) {
+    policy.presetId = 'custom';
+  }
+  return policy;
 }
 
 function parseCategoryFilter(raw: string | boolean | undefined): InvoiceCategory[] | undefined {
@@ -253,10 +324,11 @@ function printHelp(): void {
   console.log(`FapiaoDesk (报销台) v${VERSION} — 100% Local-First Offline Chinese E-Invoice Workbench
 
 Usage:
-  fapiaodesk scan <dir-or-files...> [options]     Parse XML/OFD/PDF/.qr, block duplicates, pair itineraries
+  fapiaodesk scan <dir-or-files...> [options]     Parse XML/OFD/PDF/.qr, block duplicates, run policy audit
   fapiaodesk qr <qr-string-or-file> [options]     Parse official Chinese VAT / 数电票 QR strings & audit
   fapiaodesk match <dir-or-files...> --cap <yuan> Exact DP budget matcher (top-3 optimal invoice combos)
-  fapiaodesk export <dir-or-files...> [options]   Export Finance .xlsx, UTF-8 BOM .csv, and A4 Imposed .pdf
+  fapiaodesk export <dir-or-files...> [options]   Export Finance .xlsx, UTF-8 BOM .csv, A4 .pdf, or .zip
+  fapiaodesk pack <dir-or-files...> --zip <file>  1-click Finance Reimbursement Bundle (.zip for HR/Finance)
   fapiaodesk ledger <list|clear|import|export>    Inspect or manage local cross-month claimed invoice ledger
   fapiaodesk demo <out-dir>                       Generate realistic 16-file December demo batch on disk
 
@@ -264,6 +336,13 @@ Common Options:
   --ledger <path>          Path to local history ledger JSON (default: ~/.fapiaodesk/ledger.json)
   --buyer-tax-id <taxId>   Verify every invoice buyer tax ID against your company tax ID
   --buyer-name <name>      Verify invoice buyer company name
+  --policy <preset>        Enable Enterprise Policy Engine: standard | strict
+  --target-year <YYYY>     Target fiscal year for cross-year invoice blocking
+  --max-age-days <N>       Stale/expired invoice threshold in days (e.g. 90 or 180)
+  --dining-cap <yuan>      Single-item dining allowance cap in CNY
+  --transport-cap <yuan>   Single-item transport allowance cap in CNY
+  --lodging-cap <yuan>     Single-item lodging allowance cap in CNY
+  --reference-date <date>  Reference date (YYYY-MM-DD) for deterministic policy checks
   --json                   Machine-readable JSON output
   --no-color               Disable ANSI colors
 
@@ -278,7 +357,8 @@ Match Options:
   --top <n>                Number of candidate combos to display (default: 3)
   --include-flagged        Include invoices that triggered audit blockers
 
-Export Options:
+Export & Pack Options:
+  --zip <file>             Write 1-click Finance Reimbursement Bundle (.zip: Excel + A4 PDF + renamed originals)
   --xlsx <file>            Write multi-sheet Finance Excel workbook (.xlsx with SUM/SUMIF formulas)
   --csv <file>             Write Excel-safe UTF-8 BOM CSV (.csv)
   --pdf <file>             Write multi-page printable A4 imposition PDF (.pdf)
@@ -331,7 +411,11 @@ function cmdDemo(args: ParsedArgs): number {
 
 function cmdScan(
   args: ParsedArgs,
-  preloaded?: { records: InvoiceRecord[]; errors: Array<{ file: string; error: string }> },
+  preloaded?: {
+    records: InvoiceRecord[];
+    originalFilesById?: Map<string, OriginalVoucherSource>;
+    errors: Array<{ file: string; error: string }>;
+  },
 ): number {
   if (args.positionals.length === 0) {
     console.error('Error: Please provide at least one file or directory to scan.');
@@ -343,10 +427,19 @@ function cmdScan(
     typeof args.flags['ledger'] === 'string' ? path.resolve(args.flags['ledger']) : defaultLedgerPath();
   const ledger = loadLedger(ledgerPath);
   const profile = buildProfileFromFlags(args.flags);
+  const policy = buildPolicyFromFlags(args.flags);
+  const referenceDate =
+    typeof args.flags['reference-date'] === 'string' ? args.flags['reference-date'] : undefined;
 
   const { records, errors } = preloaded ?? loadRecordsFromPaths(args.positionals);
   const pairing = pairItineraries(records);
-  const audit = auditBatch(records, { companyProfile: profile, historyLedger: ledger, pairing });
+  const audit = auditBatch(records, {
+    companyProfile: profile,
+    historyLedger: ledger,
+    pairing,
+    policy,
+    referenceDate,
+  });
 
   // Uncheck blocked invoices for clean totals
   for (const r of records) {
@@ -354,7 +447,13 @@ function cmdScan(
       r.selected = false;
     }
   }
-  const cleanAudit = auditBatch(records, { companyProfile: profile, historyLedger: ledger, pairing });
+  const cleanAudit = auditBatch(records, {
+    companyProfile: profile,
+    historyLedger: ledger,
+    pairing,
+    policy,
+    referenceDate,
+  });
 
   let committedCount = 0;
   if (typeof args.flags['commit'] === 'string' && args.flags['commit'].trim()) {
@@ -378,6 +477,8 @@ function cmdScan(
             chineseUppercase: centsToChineseUppercase(cleanAudit.selectedTotalCents),
             blockers: cleanAudit.blockerCount,
             warnings: cleanAudit.warningCount,
+            policyViolations: cleanAudit.policyViolationCount,
+            policyPreset: policy?.presetId ?? null,
             pairedItineraries: pairing.pairedItineraryIds.size,
             committedCount,
           },
@@ -429,7 +530,7 @@ function cmdScan(
     `${s.bold('Cleared Total:')} ${s.bold(formatCNY(cleanAudit.selectedTotalCents))} (${centsToChineseUppercase(cleanAudit.selectedTotalCents)}) · ${cleanAudit.selectedInvoiceCount} invoices + ${cleanAudit.selectedItineraryCount} itineraries`,
   );
   console.log(
-    `Blockers: ${cleanAudit.blockerCount > 0 ? s.red(String(cleanAudit.blockerCount)) : s.green('0')}  |  Warnings: ${cleanAudit.warningCount > 0 ? s.yellow(String(cleanAudit.warningCount)) : s.green('0')}  |  Paired Itineraries: ${pairing.pairedItineraryIds.size}/${records.filter((r) => r.kind === 'itinerary').length}`,
+    `Blockers: ${cleanAudit.blockerCount > 0 ? s.red(String(cleanAudit.blockerCount)) : s.green('0')}  |  Warnings: ${cleanAudit.warningCount > 0 ? s.yellow(String(cleanAudit.warningCount)) : s.green('0')}  |  Policy Alerts: ${cleanAudit.policyViolationCount}  |  Paired Itineraries: ${pairing.pairedItineraryIds.size}/${records.filter((r) => r.kind === 'itinerary').length}`,
   );
   if (committedCount > 0) {
     console.log(s.green(`✓ Committed ${committedCount} cleared invoices to ${ledgerPath}`));
@@ -444,7 +545,11 @@ function cmdScan(
 
 function cmdMatch(
   args: ParsedArgs,
-  preloaded?: { records: InvoiceRecord[]; errors: Array<{ file: string; error: string }> },
+  preloaded?: {
+    records: InvoiceRecord[];
+    originalFilesById?: Map<string, OriginalVoucherSource>;
+    errors: Array<{ file: string; error: string }>;
+  },
 ): number {
   if (args.positionals.length === 0) {
     console.error('Error: Please provide at least one file or directory.');
@@ -539,7 +644,11 @@ function cmdMatch(
 
 function cmdExport(
   args: ParsedArgs,
-  preloaded?: { records: InvoiceRecord[]; errors: Array<{ file: string; error: string }> },
+  preloaded?: {
+    records: InvoiceRecord[];
+    originalFilesById: Map<string, OriginalVoucherSource>;
+    errors: Array<{ file: string; error: string }>;
+  },
 ): number {
   if (args.positionals.length === 0) {
     console.error('Error: Please provide at least one file or directory.');
@@ -548,9 +657,12 @@ function cmdExport(
   const xlsxOut = typeof args.flags['xlsx'] === 'string' ? path.resolve(args.flags['xlsx']) : null;
   const csvOut = typeof args.flags['csv'] === 'string' ? path.resolve(args.flags['csv']) : null;
   const pdfOut = typeof args.flags['pdf'] === 'string' ? path.resolve(args.flags['pdf']) : null;
+  const zipOut = typeof args.flags['zip'] === 'string' ? path.resolve(args.flags['zip']) : null;
 
-  if (!xlsxOut && !csvOut && !pdfOut) {
-    console.error('Error: Specify at least one output: --xlsx <file>, --csv <file>, or --pdf <file>.');
+  if (!xlsxOut && !csvOut && !pdfOut && !zipOut) {
+    console.error(
+      'Error: Specify at least one output: --zip <file>, --xlsx <file>, --csv <file>, or --pdf <file>.',
+    );
     return 1;
   }
 
@@ -558,10 +670,19 @@ function cmdExport(
     typeof args.flags['ledger'] === 'string' ? path.resolve(args.flags['ledger']) : defaultLedgerPath();
   const ledger = loadLedger(ledgerPath);
   const profile = buildProfileFromFlags(args.flags);
+  const policy = buildPolicyFromFlags(args.flags);
+  const referenceDate =
+    typeof args.flags['reference-date'] === 'string' ? args.flags['reference-date'] : undefined;
 
-  const { records } = preloaded ?? loadRecordsFromPaths(args.positionals);
+  const { records, originalFilesById } = preloaded ?? loadRecordsFromPaths(args.positionals);
   const pairing = pairItineraries(records);
-  const initialAudit = auditBatch(records, { companyProfile: profile, historyLedger: ledger, pairing });
+  const initialAudit = auditBatch(records, {
+    companyProfile: profile,
+    historyLedger: ledger,
+    pairing,
+    policy,
+    referenceDate,
+  });
 
   // Exclude blockers by default
   if (!args.flags['include-flagged']) {
@@ -595,11 +716,29 @@ function cmdExport(
     }
   }
 
-  const finalAudit = auditBatch(records, { companyProfile: profile, historyLedger: ledger, pairing });
+  const finalAudit = auditBatch(records, {
+    companyProfile: profile,
+    historyLedger: ledger,
+    pairing,
+    policy,
+    referenceDate,
+  });
   const batchTitle =
     typeof args.flags['title'] === 'string'
       ? args.flags['title']
       : DEFAULT_IMPOSITION_CONFIG.batchTitle;
+
+  const impConfig: ImpositionConfig = {
+    ...DEFAULT_IMPOSITION_CONFIG,
+    layout: args.flags['layout'] === '4up' ? '4up' : '2up',
+    bindingMarginMm:
+      typeof args.flags['binding-margin'] === 'string'
+        ? Number.parseFloat(args.flags['binding-margin']) || 15
+        : 15,
+    showCutLines: !args.flags['no-cut-lines'],
+    includeCoverSheet: !args.flags['no-cover'],
+    batchTitle,
+  };
 
   const exportCtx = {
     records,
@@ -609,7 +748,10 @@ function cmdExport(
     batchTitle,
   };
 
-  const outputs: Record<string, { path: string; bytes: number; pages?: number }> = {};
+  const outputs: Record<
+    string,
+    { path: string; bytes: number; pages?: number; entries?: string[] }
+  > = {};
 
   if (xlsxOut) {
     fs.mkdirSync(path.dirname(xlsxOut), { recursive: true });
@@ -627,20 +769,25 @@ function cmdExport(
 
   if (pdfOut) {
     fs.mkdirSync(path.dirname(pdfOut), { recursive: true });
-    const impConfig: ImpositionConfig = {
-      ...DEFAULT_IMPOSITION_CONFIG,
-      layout: args.flags['layout'] === '4up' ? '4up' : '2up',
-      bindingMarginMm:
-        typeof args.flags['binding-margin'] === 'string'
-          ? Number.parseFloat(args.flags['binding-margin']) || 15
-          : 15,
-      showCutLines: !args.flags['no-cut-lines'],
-      includeCoverSheet: !args.flags['no-cover'],
-      batchTitle,
-    };
     const { pdfBytes, pageCount } = exportImposedA4Pdf(exportCtx, impConfig);
     fs.writeFileSync(pdfOut, pdfBytes);
     outputs['pdf'] = { path: pdfOut, bytes: pdfBytes.length, pages: pageCount };
+  }
+
+  if (zipOut) {
+    fs.mkdirSync(path.dirname(zipOut), { recursive: true });
+    const bundle = buildReimbursementZip({
+      ...exportCtx,
+      impositionConfig: impConfig,
+      originalFilesById,
+    });
+    fs.writeFileSync(zipOut, bundle.zipBytes);
+    outputs['zip'] = {
+      path: zipOut,
+      bytes: bundle.zipBytes.length,
+      pages: bundle.pdfPageCount,
+      entries: bundle.entries.map((e) => e.zipPath),
+    };
   }
 
   if (args.flags['json']) {
@@ -648,6 +795,7 @@ function cmdExport(
       JSON.stringify(
         {
           selectedInvoices: finalAudit.selectedInvoiceCount,
+          selectedItineraries: finalAudit.selectedItineraryCount,
           selectedTotalCents: finalAudit.selectedTotalCents,
           selectedTotalFormatted: formatCNY(finalAudit.selectedTotalCents),
           outputs,
@@ -663,10 +811,39 @@ function cmdExport(
     `✓ Exported ${finalAudit.selectedInvoiceCount} invoices (${formatCNY(finalAudit.selectedTotalCents)}):`,
   );
   for (const [kind, info] of Object.entries(outputs)) {
-    const extra = info.pages ? `, ${info.pages} A4 pages` : '';
+    const extra =
+      kind === 'zip' && info.entries
+        ? `, ${info.entries.length} files (${info.pages} A4 pages)`
+        : info.pages
+          ? `, ${info.pages} A4 pages`
+          : '';
     console.log(`  • ${kind.toUpperCase()}: ${info.path} (${info.bytes.toLocaleString()} bytes${extra})`);
   }
   return 0;
+}
+
+function cmdPack(
+  args: ParsedArgs,
+  preloaded?: {
+    records: InvoiceRecord[];
+    originalFilesById: Map<string, OriginalVoucherSource>;
+    errors: Array<{ file: string; error: string }>;
+  },
+): number {
+  if (args.positionals.length === 0) {
+    console.error('Error: Please provide at least one invoice file or directory to pack.');
+    return 1;
+  }
+  if (typeof args.flags['zip'] !== 'string') {
+    const fallbackOut =
+      typeof args.flags['out'] === 'string'
+        ? args.flags['out']
+        : typeof args.flags['o'] === 'string'
+          ? args.flags['o']
+          : './fapiaodesk-reimbursement-bundle.zip';
+    args.flags['zip'] = fallbackOut;
+  }
+  return cmdExport(args, preloaded);
 }
 
 function cmdLedger(args: ParsedArgs): number {
@@ -860,6 +1037,8 @@ export function runCli(argv: string[]): number {
         return cmdMatch(args);
       case 'export':
         return cmdExport(args);
+      case 'pack':
+        return cmdPack(args);
       case 'ledger':
         return cmdLedger(args);
       default:
@@ -907,10 +1086,16 @@ export async function runCliAsync(argv: string[]): Promise<number> {
         const hasOut =
           typeof args.flags['xlsx'] === 'string' ||
           typeof args.flags['csv'] === 'string' ||
-          typeof args.flags['pdf'] === 'string';
+          typeof args.flags['pdf'] === 'string' ||
+          typeof args.flags['zip'] === 'string';
         if (!hasOut) return cmdExport(args);
         const preloaded = await loadRecordsFromPathsAsync(args.positionals);
         return cmdExport(args, preloaded);
+      }
+      case 'pack': {
+        if (args.positionals.length === 0) return cmdPack(args);
+        const preloaded = await loadRecordsFromPathsAsync(args.positionals);
+        return cmdPack(args, preloaded);
       }
       case 'ledger':
         return cmdLedger(args);

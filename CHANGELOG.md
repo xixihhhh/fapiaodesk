@@ -4,9 +4,16 @@ All notable changes to **FapiaoDesk (报销台)** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-26
 
 ### Added
+- **1-Click "Finance Reimbursement Bundle (.zip)" (`src/engine/reimbursement-zip.ts`)**: Pure-local ZIP packager combining `01_报销明细汇总.xlsx`, `02_A4省纸排版打印.pdf`, and `03_原始发票凭证/` containing every selected original invoice/itinerary file automatically renamed to `YYYY-MM-DD_<类别>_¥<金额>_<销方简称>.<ext>` (sanitized UTF-8 filenames with automatic collision deduplication). Exposed as a prominent 1-click button in the Web Studio KPI ribbon, export bar, and A4 imposition sidebar (shortcut `B`), plus CLI `fapiaodesk pack --zip <out.zip>` (and `fapiaodesk export --zip`).
+- **Enterprise Reimbursement Policy Engine (`src/engine/policy.ts`)**: Configurable pure-local policy engine with presets (**标准互联网 Standard** / **严格财务 Strict Finance** / **自定义 Custom**), persisted in `localStorage` with zero upload, enforcing 4 rules:
+  1. **Cross-year invoice blocker (跨年发票拦截)** against target reimbursement year;
+  2. **Stale/expired invoice warning (超期发票提醒)** with configurable N-day window (default 180 / 90 days);
+  3. **Category single-item & daily cumulative cap alerts (餐费·交通·住宿限额预警)**;
+  4. **Missing or personal buyer tax-ID gate (个人抬头或缺失税号校验)**.
+  Integrated into the collapsible Policy Engine Bar & risk badges in Web UI and CLI (`--policy standard|strict`, `--target-year`, `--max-age-days`, `--dining-cap`, `--transport-cap`, `--lodging-cap`).
 - **Global `Ctrl+V / Cmd+V` Clipboard Image Paste**: Paste WeChat / Alipay invoice QR screenshots or paper invoice photos directly anywhere on the workbench (safely ignored when typing in `<input>` / `<textarea>` / `<select>`), with dropzone hint and instant toast feedback.
 - **Encrypted / Password-Protected PDF Support**: Catches `pdfjs-dist` `PasswordException` cleanly (`PdfPasswordError`), opens an inline local unlock modal (zero upload, password never saved or persisted), retries `getDocument({ data, password })`, and handles wrong passwords with inline retry feedback.
 - **In-App WebView Guard Banner**: Detects WeChat, Xiaohongshu (XHS), QQ, Weibo, and Lark embedded WebViews (plus `?webview=1` verification flag), guiding users to tap `···` → "Open in Browser / 在浏览器打开" with 1-click Copy Link and dismiss button.

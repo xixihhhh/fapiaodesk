@@ -18,6 +18,7 @@ const ITEMS = [
   { key: 'N', zh: '手工补录一张发票', en: 'Add Manual Invoice Entry' },
   { key: 'E', zh: '立即导出财务多表 Excel (.xlsx)', en: 'Export Finance Excel (.xlsx)' },
   { key: 'P', zh: '立即导出 A4 拼版 PDF (.pdf)', en: 'Export A4 Imposed PDF (.pdf)' },
+  { key: 'B', zh: '一键打包财务交单压缩包 (.zip)', en: 'Export 1-Click Finance Bundle (.zip)' },
   { key: 'T', zh: '切换暖雪花石 / 曜石黑主题', en: 'Toggle Alabaster / Obsidian Theme' },
   { key: 'L', zh: '切换 简体中文 / English 界面', en: 'Toggle 简体中文 / English UI' },
   { key: '?', zh: '打开 / 关闭快捷键面板', en: 'Open / Close Shortcuts Modal' },

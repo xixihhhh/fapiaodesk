@@ -1,7 +1,7 @@
 {
   "name": "fapiaodesk",
-  "version": "0.3.0",
-  "description": "100% Local-First Offline Chinese Digital Invoice (数电票 XML / OFD / PDF / QR Screenshot) & Itinerary Reimbursement Workbench — Real CJK PDF Extraction, Direct QR-Photo Scanner, Live Zero-Upload Privacy Audit, Multi-Company Tax-ID Switcher, Duplicate-Claim Blocker, DP Budget Matcher, Lossless A4 Imposition & Finance Excel Export.",
+  "version": "0.4.0",
+  "description": "100% Local-First Offline Chinese Digital Invoice (数电票 XML / OFD / PDF / QR Screenshot) & Itinerary Reimbursement Workbench — 1-Click Finance Reimbursement ZIP Bundle, Enterprise Reimbursement Policy Engine, Real CJK PDF Extraction, Direct QR-Photo Scanner, Cross-Month Duplicate Blocker, DP Budget Matcher, Lossless A4 Imposition & Finance Excel Export.",
   "type": "module",
   "license": "MIT",
   "author": "xixihhhh",

@@ -632,6 +632,29 @@ button {
   align-items: baseline;
   gap: 8px;
   margin-top: 1px;
+  min-width: 0;
+}
+
+.fd-kpi-export-row {
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fd-kpi-quick-btns {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fd-kpi-quick-btns .fd-btn-sm {
+  height: 24px;
+  padding: 0 6px;
+  font-size: 11px;
+  gap: 3px;
 }
 
 .fd-kpi-figure {
@@ -727,6 +750,158 @@ button {
   font-size: 11.5px;
   color: var(--ink-muted);
   font-weight: 400;
+}
+
+/* ============================================================================
+ * Enterprise Reimbursement Policy Engine Bar & Drawer (v0.4.0)
+ * ========================================================================== */
+
+.fd-policy-card {
+  margin-bottom: 12px;
+}
+
+.fd-policy-bar {
+  padding: 8px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+}
+
+.fd-policy-left,
+.fd-policy-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fd-policy-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.fd-policy-presets {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fd-policy-summary-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.fd-policy-chip {
+  font-size: 11px;
+  color: var(--ink-secondary);
+  background: var(--surface-subtle);
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+
+.fd-policy-grid {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fd-policy-rule-box {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.fd-policy-caps-box {
+  grid-column: 1 / -1;
+}
+
+.fd-policy-rule-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.fd-policy-rule-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fd-policy-caps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fd-policy-cap-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--hairline-inner);
+}
+
+.fd-policy-cap-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+  min-width: 28px;
+}
+
+.fd-policy-cap-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--ink-muted);
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.fd-policy-cap-input span {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.fd-policy-cap-input input {
+  width: 100%;
+  min-width: 48px;
+  height: 24px;
+  padding: 0 5px;
+  font-size: 11.5px;
+  text-align: right;
+}
+
+.fd-export-zip-hero {
+  grid-column: 1 / -1;
 }
 
 /* ============================================================================
@@ -2003,6 +2178,22 @@ button {
     grid-template-columns: 1fr 1fr;
     gap: 6px;
     padding: 9px 10px;
+  }
+
+  .fd-policy-bar {
+    padding: 8px 10px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .fd-policy-left,
+  .fd-policy-right {
+    justify-content: space-between;
+  }
+
+  .fd-policy-grid,
+  .fd-policy-caps-grid {
+    grid-template-columns: 1fr;
   }
 
   .fd-export-bar .fd-btn {
