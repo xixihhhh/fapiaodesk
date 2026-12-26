@@ -7,3 +7,6 @@ export * from './engine/knapsack.js';
 export * from './engine/imposition.js';
 export * from './engine/export.js';
 export * from './engine/samples.js';
+export * from './engine/profiles.js';
+export * from './engine/qr-parser.js';
+export * from './engine/backup.js';

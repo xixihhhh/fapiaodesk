@@ -6,6 +6,7 @@ import {
   Calculator,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -16,12 +17,15 @@ import {
   Languages,
   Layers,
   Link2,
+  MonitorDown,
   Moon,
   Pencil,
   Plus,
   Printer,
+  QrCode,
   Scissors,
   Search,
+  Settings2,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -33,7 +37,6 @@ import {
 import {
   ALL_CATEGORIES,
   CATEGORY_META,
-  DEFAULT_COMPANY_PROFILE,
   DEFAULT_IMPOSITION_CONFIG,
   type BudgetMatchMode,
   type CompanyProfile,
@@ -54,12 +57,32 @@ import { matchBudget } from '@engine/knapsack';
 import { buildImpositionPlan } from '@engine/imposition';
 import { exportFinanceCsv, exportFinanceXlsx, exportImposedA4Pdf } from '@engine/export';
 import { buildRealisticDemoBatch } from '@engine/samples';
+import {
+  getActiveProfile,
+  normalizeProfileStore,
+  switchActiveProfile,
+  type ProfileStoreState,
+} from '@engine/profiles';
+import {
+  restoreBackup,
+  serializeBackup,
+  type BackupRestoreMode,
+  type FapiaoDeskBackup,
+} from '@engine/backup';
 import { LogoMark } from './components/LogoMark';
 import { A4PreviewSvg } from './components/A4PreviewSvg';
 import { InvoiceEditModal } from './components/InvoiceEditModal';
 import { CompanyProfileModal } from './components/CompanyProfileModal';
+import { QrImportModal } from './components/QrImportModal';
+import { BackupRestoreModal } from './components/BackupRestoreModal';
+import { InstallGuideModal } from './components/InstallGuideModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { STRINGS, type Lang } from './i18n';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
 
 type ActiveTab = 'ledger' | 'matcher' | 'imposition' | 'history';
 type FilterMode = 'all' | InvoiceCategory | 'itinerary' | 'issues';
@@ -68,6 +91,7 @@ const STORAGE_KEYS = {
   records: 'fapiaodesk_v1_records',
   ledger: 'fapiaodesk_v1_ledger',
   profile: 'fapiaodesk_v1_profile',
+  profileStore: 'fapiaodesk_v2_profiles',
   imposition: 'fapiaodesk_v1_imposition',
   theme: 'fapiaodesk_v1_theme',
   lang: 'fapiaodesk_v1_lang',
@@ -101,39 +125,52 @@ function downloadBlob(bytes: Uint8Array, fileName: string, mime: string): void {
 function initState() {
   const savedRecords = safeLoadJson<InvoiceRecord[]>(STORAGE_KEYS.records);
   const savedLedger = safeLoadJson<LedgerEntry[]>(STORAGE_KEYS.ledger);
-  const savedProfile = safeLoadJson<CompanyProfile>(STORAGE_KEYS.profile);
+  const savedProfileStore = safeLoadJson<ProfileStoreState>(STORAGE_KEYS.profileStore);
+  const legacyProfile = safeLoadJson<CompanyProfile>(STORAGE_KEYS.profile);
+
+  const profileStore = normalizeProfileStore(savedProfileStore, legacyProfile);
 
   if (savedRecords && savedRecords.length > 0) {
     return {
       records: savedRecords,
       ledger: savedLedger ?? [],
-      profile: savedProfile ?? DEFAULT_COMPANY_PROFILE,
+      profileStore,
     };
   }
   const demo = buildRealisticDemoBatch();
   return {
     records: demo.parsedRecords,
     ledger: savedLedger && savedLedger.length > 0 ? savedLedger : demo.seedHistoryLedger,
-    profile: savedProfile ?? demo.companyProfile,
+    profileStore,
   };
 }
 
 export default function App() {
   const initial = useMemo(() => initState(), []);
+  const urlParams = useMemo(() => new URLSearchParams(window.location.search), []);
 
   const [lang, setLang] = useState<Lang>(() => {
+    const q = urlParams.get('lang');
+    if (q === 'en' || q === 'zh') return q;
     const saved = localStorage.getItem(STORAGE_KEYS.lang);
     return saved === 'en' ? 'en' : 'zh';
   });
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const q = urlParams.get('theme');
+    if (q === 'dark' || q === 'light') return q;
     const saved = localStorage.getItem(STORAGE_KEYS.theme);
     return saved === 'dark' ? 'dark' : 'light';
   });
-  const [activeTab, setActiveTab] = useState<ActiveTab>('ledger');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    const q = urlParams.get('tab');
+    if (q === 'ledger' || q === 'matcher' || q === 'imposition' || q === 'history') return q;
+    return 'ledger';
+  });
 
   const [records, setRecords] = useState<InvoiceRecord[]>(initial.records);
   const [historyLedger, setHistoryLedger] = useState<LedgerEntry[]>(initial.ledger);
-  const [companyProfile, setCompanyProfile] = useState<CompanyProfile>(initial.profile);
+  const [profileStore, setProfileStore] = useState<ProfileStoreState>(initial.profileStore);
+  const companyProfile = useMemo(() => getActiveProfile(profileStore), [profileStore]);
   const [impConfig, setImpConfig] = useState<ImpositionConfig>(() => {
     const saved = safeLoadJson<ImpositionConfig>(STORAGE_KEYS.imposition);
     return saved ? { ...DEFAULT_IMPOSITION_CONFIG, ...saved } : DEFAULT_IMPOSITION_CONFIG;
@@ -160,14 +197,30 @@ export default function App() {
   // History Ledger search
   const [historySearch, setHistorySearch] = useState('');
 
-  // Modals & Toast
+  // PWA install prompt & SW readiness
+  const [deferredInstallPrompt, setDeferredInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  const [isStandalonePwa, setIsStandalonePwa] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone)
+    );
+  });
+  const [swReady, setSwReady] = useState(false);
+
+  // Modals, Popovers & Toast
   const [editingRecord, setEditingRecord] = useState<InvoiceRecord | null | 'new'>(null);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [showBackupRestoreModal, setShowBackupRestoreModal] = useState(false);
+  const [showInstallGuideModal, setShowInstallGuideModal] = useState(false);
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const ledgerImportRef = useRef<HTMLInputElement>(null);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
   const toastTimer = useRef<number | null>(null);
 
   const t = STRINGS[lang];
@@ -198,8 +251,50 @@ export default function App() {
   }, [historyLedger]);
 
   useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.profileStore, JSON.stringify(profileStore));
     localStorage.setItem(STORAGE_KEYS.profile, JSON.stringify(companyProfile));
-  }, [companyProfile]);
+  }, [profileStore, companyProfile]);
+
+  // Listen for PWA beforeinstallprompt, appinstalled, and SW ready state
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setDeferredInstallPrompt(null);
+      setIsStandalonePwa(true);
+      showToast(
+        lang === 'zh'
+          ? 'FapiaoDesk 离线桌面版已安装完成'
+          : 'FapiaoDesk offline app installed successfully',
+      );
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.ready
+        .then(() => setSwReady(true))
+        .catch(() => {});
+    }
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, [lang, showToast]);
+
+  // Close profile dropdown on outside click
+  useEffect(() => {
+    if (!showProfileMenu) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setShowProfileMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [showProfileMenu]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.imposition, JSON.stringify(impConfig));
@@ -295,11 +390,120 @@ export default function App() {
   );
 
   // Actions
+  const handleSwitchProfile = useCallback(
+    (profileId: string) => {
+      const nextStore = switchActiveProfile(profileStore, profileId);
+      const nextActive = getActiveProfile(nextStore);
+      setProfileStore(nextStore);
+      setShowProfileMenu(false);
+      if (nextActive.defaultBudgetCents && nextActive.defaultBudgetCents > 0) {
+        setCapCents(nextActive.defaultBudgetCents);
+        setCapInput(centsToYuan(nextActive.defaultBudgetCents));
+      }
+      setAppliedRank(null);
+      showToast(
+        lang === 'zh'
+          ? `已切换企业抬头至「${nextActive.alias ?? nextActive.companyName}」(${nextActive.taxId})，全批合规已重算`
+          : `Switched entity to "${nextActive.alias ?? nextActive.companyName}" (${nextActive.taxId}) & re-audited`,
+      );
+    },
+    [lang, profileStore, showToast],
+  );
+
+  const handleInstallOfflineClick = useCallback(async () => {
+    if (deferredInstallPrompt) {
+      try {
+        await deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice.outcome === 'accepted') {
+          setDeferredInstallPrompt(null);
+        }
+        return;
+      } catch {
+        // Fall through to guide modal
+      }
+    }
+    setShowInstallGuideModal(true);
+  }, [deferredInstallPrompt]);
+
+  const handleQrImportRecords = useCallback(
+    (imported: InvoiceRecord[]) => {
+      if (imported.length === 0) return;
+      setRecords((prev) => {
+        const next = [...imported, ...prev];
+        const nextPairing = pairItineraries(next);
+        const nextAudit = auditBatch(next, {
+          companyProfile,
+          historyLedger,
+          pairing: nextPairing,
+          referenceDate: '2025-12-26',
+        });
+        return next.map((r) =>
+          imported.some((p) => p.id === r.id) && nextAudit.blockerDocIds.has(r.id)
+            ? { ...r, selected: false }
+            : r,
+        );
+      });
+      setAppliedRank(null);
+      showToast(
+        lang === 'zh'
+          ? `已通过二维码快录导入 ${imported.length} 张发票并完成防重与税号核验`
+          : `Imported ${imported.length} invoice(s) via QR quick-scan & re-audited`,
+      );
+    },
+    [companyProfile, historyLedger, lang, showToast],
+  );
+
+  const handleExportFullBackup = useCallback(() => {
+    const json = serializeBackup({
+      ledger: historyLedger,
+      profileStore,
+      appVersion: '0.2.0',
+    });
+    downloadBlob(
+      new TextEncoder().encode(json),
+      `fapiaodesk-backup-${new Date().toISOString().slice(0, 10)}.json`,
+      'application/json',
+    );
+    showToast(
+      lang === 'zh'
+        ? `已导出完整 JSON 备份（${historyLedger.length} 条防重记录 + ${profileStore.profiles.length} 个企业抬头）`
+        : `Exported backup JSON (${historyLedger.length} claims + ${profileStore.profiles.length} profiles)`,
+    );
+  }, [historyLedger, lang, profileStore, showToast]);
+
+  const handleRestoreBackup = useCallback(
+    (incoming: FapiaoDeskBackup, mode: BackupRestoreMode) => {
+      const result = restoreBackup({
+        currentLedger: historyLedger,
+        currentProfileStore: profileStore,
+        incoming,
+        mode,
+      });
+      setHistoryLedger(result.ledger);
+      setProfileStore(result.profileStore);
+      showToast(
+        lang === 'zh'
+          ? mode === 'merge'
+            ? `已安全合并 ${result.addedLedgerCount} 条防重记录（跳过 ${result.skippedDuplicateLedgerCount} 条重复）与 ${result.addedProfileCount} 个新抬头`
+            : `已覆盖恢复 ${result.ledger.length} 条防重记录与 ${result.profileStore.profiles.length} 个企业抬头`
+          : mode === 'merge'
+            ? `Merged ${result.addedLedgerCount} claim(s) (${result.skippedDuplicateLedgerCount} duplicate skipped) & ${result.addedProfileCount} new profile(s)`
+            : `Replaced with ${result.ledger.length} claim(s) & ${result.profileStore.profiles.length} profile(s)`,
+      );
+    },
+    [historyLedger, lang, profileStore, showToast],
+  );
+
   const handleLoadDemo = useCallback(() => {
     const demo = buildRealisticDemoBatch();
     setRecords(demo.parsedRecords);
     setHistoryLedger((prev) => mergeLedgerEntries(prev, demo.seedHistoryLedger));
-    setCompanyProfile(demo.companyProfile);
+    setProfileStore((prev) => {
+      const bj = prev.profiles.find((p) => p.taxId === demo.companyProfile.taxId);
+      if (bj) return switchActiveProfile(prev, bj.id);
+      return normalizeProfileStore(null, demo.companyProfile);
+    });
     setCapCents(150000);
     setCapInput('1500.00');
     setDpCategories([]);
@@ -492,7 +696,11 @@ export default function App() {
 
       if (e.key === 'Escape') {
         setEditingRecord(null);
+        setShowProfileMenu(false);
         setShowProfileModal(false);
+        setShowQrModal(false);
+        setShowBackupRestoreModal(false);
+        setShowInstallGuideModal(false);
         setShowShortcutsModal(false);
         return;
       }
@@ -507,6 +715,8 @@ export default function App() {
         setActiveTab('imposition');
       } else if (e.key === '4') {
         setActiveTab('history');
+      } else if (e.key.toLowerCase() === 'q') {
+        setShowQrModal(true);
       } else if (e.key.toLowerCase() === 'd') {
         handleLoadDemo();
       } else if (e.key.toLowerCase() === 'm') {
@@ -587,7 +797,7 @@ export default function App() {
         }
       }}
     >
-      {/* Hidden File Inputs */}
+      {/* Hidden File Input */}
       <input
         ref={fileInputRef}
         type="file"
@@ -596,29 +806,6 @@ export default function App() {
         style={{ display: 'none' }}
         onChange={(e) => {
           if (e.target.files) void handleImportFiles(e.target.files);
-          e.target.value = '';
-        }}
-      />
-      <input
-        ref={ledgerImportRef}
-        type="file"
-        accept=".json"
-        style={{ display: 'none' }}
-        onChange={async (e) => {
-          const f = e.target.files?.[0];
-          if (!f) return;
-          try {
-            const parsed = JSON.parse(await f.text()) as LedgerEntry[] | { entries?: LedgerEntry[] };
-            const incoming = Array.isArray(parsed) ? parsed : (parsed.entries ?? []);
-            setHistoryLedger((prev) => mergeLedgerEntries(prev, incoming));
-            showToast(
-              lang === 'zh'
-                ? `已合并导入 ${incoming.length} 条历史防重记录`
-                : `Imported ${incoming.length} ledger entries`,
-            );
-          } catch {
-            showToast(lang === 'zh' ? '历史台账 JSON 格式无效' : 'Invalid ledger JSON file');
-          }
           e.target.value = '';
         }}
       />
@@ -680,6 +867,75 @@ export default function App() {
         </nav>
 
         <div className="fd-topbar-actions">
+          {/* 1-Click Multi-Company Buyer Tax-ID Profile Switcher */}
+          <div className="fd-profile-switcher" ref={profileMenuRef}>
+            <button
+              type="button"
+              className="fd-btn fd-profile-trigger"
+              data-testid="profile-switcher-btn"
+              onClick={() => setShowProfileMenu((v) => !v)}
+              title={`${companyProfile.companyName} (${companyProfile.taxId})`}
+            >
+              <Building2 size={13} style={{ flexShrink: 0 }} />
+              <span className="fd-profile-trigger-label">
+                {companyProfile.alias || companyProfile.companyName}
+              </span>
+              <ChevronDown size={11.5} style={{ flexShrink: 0, opacity: 0.7 }} />
+            </button>
+
+            {showProfileMenu && (
+              <div className="fd-profile-menu" role="menu">
+                <div className="fd-profile-menu-head">
+                  <span>
+                    {lang === 'zh' ? '一键切换公司抬头与税号' : 'Switch Buyer Tax-ID Entity'}
+                  </span>
+                  <span className="mono">{profileStore.profiles.length}</span>
+                </div>
+                <div className="fd-profile-menu-list">
+                  {profileStore.profiles.map((p) => {
+                    const isActive = p.id === profileStore.activeProfileId;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        role="menuitem"
+                        className={`fd-profile-option ${isActive ? 'active' : ''}`}
+                        onClick={() => handleSwitchProfile(p.id)}
+                      >
+                        <div className="fd-profile-option-top">
+                          <span>{p.alias ? `${p.alias} · ${p.companyName}` : p.companyName}</span>
+                          {isActive && (
+                            <Check size={12.5} style={{ color: 'var(--emerald)', flexShrink: 0 }} />
+                          )}
+                        </div>
+                        <div className="fd-profile-option-meta mono">
+                          <span>{p.taxId}</span>
+                          {p.defaultBudgetCents && (
+                            <span>{formatCNY(p.defaultBudgetCents)}</span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="fd-profile-menu-foot">
+                  <button
+                    type="button"
+                    className="fd-btn fd-btn-sm"
+                    style={{ width: '100%' }}
+                    onClick={() => {
+                      setShowProfileMenu(false);
+                      setShowProfileModal(true);
+                    }}
+                  >
+                    <Settings2 size={12} />
+                    {t.manageProfiles}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
           <button type="button" className="fd-btn" onClick={handleLoadDemo}>
             <Sparkles size={13} />
             {t.loadDemo}
@@ -692,15 +948,18 @@ export default function App() {
             <Upload size={13} />
             {t.importFiles}
           </button>
-          <button
-            type="button"
-            className="fd-btn"
-            onClick={() => setShowProfileModal(true)}
-            title={`${companyProfile.companyName} (${companyProfile.taxId})`}
-          >
-            <Building2 size={13} />
-            {t.taxProfile}
-          </button>
+          {!isStandalonePwa && (
+            <button
+              type="button"
+              className="fd-btn"
+              data-testid="install-pwa-btn"
+              onClick={() => void handleInstallOfflineClick()}
+              title={t.installGuideTitle}
+            >
+              <MonitorDown size={13} />
+              {t.installOfflineApp}
+            </button>
+          )}
           <button
             type="button"
             className="fd-btn fd-btn-icon"
@@ -997,6 +1256,15 @@ export default function App() {
                       onClick={handleSelectAllClear}
                     >
                       {t.selectAllClear}
+                    </button>
+                    <button
+                      type="button"
+                      className="fd-btn fd-btn-sm"
+                      data-testid="qr-import-btn"
+                      onClick={() => setShowQrModal(true)}
+                    >
+                      <QrCode size={12.5} />
+                      {t.qrQuickImport}
                     </button>
                     <button
                       type="button"
@@ -2027,7 +2295,8 @@ export default function App() {
                 <button
                   type="button"
                   className="fd-btn"
-                  onClick={() => ledgerImportRef.current?.click()}
+                  data-testid="backup-restore-btn"
+                  onClick={() => setShowBackupRestoreModal(true)}
                 >
                   <Upload size={13} />
                   {t.historyImport}
@@ -2035,20 +2304,8 @@ export default function App() {
                 <button
                   type="button"
                   className="fd-btn"
-                  onClick={() => {
-                    const bytes = new TextEncoder().encode(
-                      JSON.stringify(
-                        { version: 1, exportedAt: new Date().toISOString(), entries: historyLedger },
-                        null,
-                        2,
-                      ),
-                    );
-                    downloadBlob(
-                      bytes,
-                      `fapiaodesk-ledger-${new Date().toISOString().slice(0, 10)}.json`,
-                      'application/json',
-                    );
-                  }}
+                  data-testid="backup-export-btn"
+                  onClick={handleExportFullBackup}
                 >
                   <Download size={13} />
                   {t.historyExport}
@@ -2175,17 +2432,48 @@ export default function App() {
       {showProfileModal && (
         <CompanyProfileModal
           lang={lang}
-          profile={companyProfile}
-          onSave={(next) => {
-            setCompanyProfile(next);
-            setShowProfileModal(false);
+          profileStore={profileStore}
+          onUpdateStore={(nextStore, applyBudgetCents) => {
+            setProfileStore(nextStore);
+            const active = getActiveProfile(nextStore);
+            if (applyBudgetCents && applyBudgetCents > 0) {
+              setCapCents(applyBudgetCents);
+              setCapInput(centsToYuan(applyBudgetCents));
+            }
             showToast(
               lang === 'zh'
-                ? `已更新企业税号抬头 (${next.taxId}) 并重新核验全批票据`
-                : `Updated company tax ID (${next.taxId}) & re-audited`,
+                ? `已生效抬头「${active.alias ?? active.companyName}」(${active.taxId}) 并重新核验全批票据`
+                : `Active entity "${active.alias ?? active.companyName}" (${active.taxId}) — re-audited`,
             );
           }}
           onClose={() => setShowProfileModal(false)}
+        />
+      )}
+
+      {showQrModal && (
+        <QrImportModal
+          lang={lang}
+          companyProfile={companyProfile}
+          onImport={handleQrImportRecords}
+          onClose={() => setShowQrModal(false)}
+        />
+      )}
+
+      {showBackupRestoreModal && (
+        <BackupRestoreModal
+          lang={lang}
+          currentLedgerCount={historyLedger.length}
+          currentProfileCount={profileStore.profiles.length}
+          onRestore={handleRestoreBackup}
+          onClose={() => setShowBackupRestoreModal(false)}
+        />
+      )}
+
+      {showInstallGuideModal && (
+        <InstallGuideModal
+          lang={lang}
+          swReady={swReady}
+          onClose={() => setShowInstallGuideModal(false)}
         />
       )}
 

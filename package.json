@@ -1,7 +1,7 @@
 {
   "name": "fapiaodesk",
-  "version": "0.1.0",
-  "description": "100% Local-First Offline Chinese Digital Invoice (数电票 XML / OFD / PDF) & Itinerary Reimbursement Workbench — Duplicate-Claim Blocker, Dynamic-Programming Budget Matcher, Lossless A4 Imposition & Finance Excel Export.",
+  "version": "0.2.0",
+  "description": "100% Local-First Offline Chinese Digital Invoice (数电票 XML / OFD / PDF / QR) & Itinerary Reimbursement Workbench — Multi-Company Tax-ID Switcher, Duplicate-Claim Blocker, Dynamic-Programming Budget Matcher, Lossless A4 Imposition & Finance Excel Export.",
   "type": "module",
   "license": "MIT",
   "author": "xixihhhh",

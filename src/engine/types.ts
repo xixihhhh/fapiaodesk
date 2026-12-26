@@ -8,7 +8,7 @@ export type InvoiceCategory =
 
 export type DocumentKind = 'invoice' | 'itinerary';
 
-export type SourceFormat = 'xml' | 'ofd' | 'pdf' | 'manual';
+export type SourceFormat = 'xml' | 'ofd' | 'pdf' | 'qr' | 'manual';
 
 export type AuditSeverity = 'blocker' | 'warning' | 'info';
 

@@ -1,0 +1,27 @@
+{
+  "name": "FapiaoDesk 报销台 — Offline Chinese E-Invoice Workbench",
+  "short_name": "FapiaoDesk",
+  "description": "100% local-first offline Chinese digital invoice (数电票 XML / OFD / PDF / QR) & ride-hailing itinerary reimbursement workbench with duplicate-claim blocker, multi-company tax-ID switcher, DP budget matcher, and A4 imposition.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F7F6F2",
+  "theme_color": "#0C0C0E",
+  "lang": "zh-CN",
+  "categories": ["finance", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

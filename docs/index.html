@@ -3,21 +3,82 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>FapiaoDesk 报销台 — 本地离线数电票查重、凑额与 A4 拼版工作台</title>
+    <title>FapiaoDesk 报销台 — 100% 本地离线数电票查重、多抬头切换、DP 凑额与 A4 拼版工作台</title>
     <meta
       name="description"
-      content="100% 本地离线数电票 (XML / OFD / PDF) 与行程单报销工作台：20位票号跨月防重、抬头税号核验、动态规划精确凑额、滴滴行程自动配对、A4 无损双联/四联拼版打印与财务 Excel 导出。"
+      content="100% 本地离线数电票 (XML / OFD / PDF / 二维码快录) 与行程单报销工作台：20位票号跨月防重、多公司抬头税号一键切换、动态规划精确凑额、滴滴行程自动配对、A4 无损双联/四联拼版打印与财务 Excel 导出。"
     />
-    <meta property="og:title" content="FapiaoDesk 报销台 — Local-First Chinese E-Invoice Workbench" />
+    <meta name="theme-color" content="#0C0C0E" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="FapiaoDesk" />
+    <link rel="canonical" href="https://xixihhhh.github.io/fapiaodesk/" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" sizes="192x192" href="./assets/icon-192.png" />
+
+    <!-- OpenGraph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://xixihhhh.github.io/fapiaodesk/" />
+    <meta property="og:title" content="FapiaoDesk 报销台 — 100% Offline Chinese E-Invoice Workbench" />
     <meta
       property="og:description"
-      content="100% Offline Chinese Digital Invoice (XML/OFD/PDF) Duplicate Blocker, DP Budget Matcher, Lossless A4 Imposition & Finance Excel Export."
+      content="Zero-upload offline Chinese digital invoice (XML/OFD/PDF/QR) duplicate blocker, multi-company tax-ID switcher, exact DP budget matcher, lossless A4 imposition & Finance Excel export."
     />
-    <meta property="og:image" content="./assets/social-preview.png" />
+    <meta
+      property="og:image"
+      content="https://xixihhhh.github.io/fapiaodesk/assets/social-preview.png"
+    />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+
+    <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <script type="module" crossorigin src="./bundle/index-DGssVrTU.js"></script>
-    <link rel="stylesheet" crossorigin href="./bundle/index-BaQTdJV7.css">
+    <meta name="twitter:title" content="FapiaoDesk 报销台 — Offline Chinese E-Invoice Workbench" />
+    <meta
+      name="twitter:description"
+      content="100% local-first offline 数电票 XML/OFD/PDF/QR parser, cross-month duplicate blocker, multi-company tax-ID switcher, exact DP budget matcher & lossless A4 imposition."
+    />
+    <meta
+      name="twitter:image"
+      content="https://xixihhhh.github.io/fapiaodesk/assets/social-preview.png"
+    />
+
+    <!-- Structured Data (SoftwareApplication) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "FapiaoDesk (报销台)",
+        "alternateName": "报销台",
+        "softwareVersion": "0.2.0",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "Web (Offline PWA), macOS, Windows, Linux",
+        "url": "https://xixihhhh.github.io/fapiaodesk/",
+        "downloadUrl": "https://github.com/xixihhhh/fapiaodesk/releases/latest",
+        "codeRepository": "https://github.com/xixihhhh/fapiaodesk",
+        "screenshot": "https://xixihhhh.github.io/fapiaodesk/assets/social-preview.png",
+        "license": "https://opensource.org/licenses/MIT",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "CNY"
+        },
+        "description": "100% local-first offline Chinese digital invoice (数电票 XML / OFD / PDF / QR) and ride-hailing itinerary reimbursement workbench with cross-month 20-digit duplicate blocking, multi-company tax-ID profile switcher, exact integer-cent DP budget matcher, lossless A4 imposition, and Finance Excel export.",
+        "featureList": [
+          "100% Offline Installable PWA with Zero Cloud Uploads",
+          "Chinese Digital Invoice XML, GB/T 33190 OFD, PDF & QR-String Parsing",
+          "Multi-Company Buyer Tax-ID Profile Switcher",
+          "Cross-Month 20-Digit Duplicate-Claim Blocker with JSON Backup & Restore",
+          "Sub-2ms Exact Integer-Cent Dynamic Programming Budget Matcher",
+          "DiDi & Amap Ride-Hailing Itinerary Auto-Pairing",
+          "Lossless A4 2-Up / 4-Up Imposition PDF & 3-Sheet Finance Excel Export"
+        ]
+      }
+    </script>
+    <script type="module" crossorigin src="./bundle/index-Clr0HfwB.js"></script>
+    <link rel="stylesheet" crossorigin href="./bundle/index-PpwHt-AI.css">
   </head>
   <body>
     <div id="root"></div>

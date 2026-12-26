@@ -25,9 +25,11 @@ import {
 import { matchBudget } from './engine/knapsack.js';
 import { exportFinanceCsv, exportFinanceXlsx, exportImposedA4Pdf } from './engine/export.js';
 import { buildRealisticDemoBatch } from './engine/samples.js';
+import { parseQrBatch } from './engine/qr-parser.js';
+import { validateAndParseBackup } from './engine/backup.js';
 
-const VERSION = '0.1.0';
-const SUPPORTED_EXTS = new Set(['.xml', '.ofd', '.pdf']);
+const VERSION = '0.2.0';
+const SUPPORTED_EXTS = new Set(['.xml', '.ofd', '.pdf', '.qr']);
 
 interface ParsedArgs {
   command: string;
@@ -101,7 +103,10 @@ function defaultLedgerPath(): string {
 function loadLedger(ledgerPath: string): LedgerEntry[] {
   if (!fs.existsSync(ledgerPath)) return [];
   try {
-    const raw = JSON.parse(fs.readFileSync(ledgerPath, 'utf-8')) as unknown;
+    const rawText = fs.readFileSync(ledgerPath, 'utf-8');
+    const validated = validateAndParseBackup(rawText);
+    if (validated.ok) return validated.backup.ledger;
+    const raw = JSON.parse(rawText) as unknown;
     if (Array.isArray(raw)) return raw as LedgerEntry[];
     if (raw && typeof raw === 'object' && Array.isArray((raw as { entries?: unknown }).entries)) {
       return (raw as { entries: LedgerEntry[] }).entries;
@@ -156,9 +161,20 @@ function loadRecordsFromPaths(targets: string[]): {
 
   for (const f of files) {
     try {
-      const bytes = new Uint8Array(fs.readFileSync(f));
-      const { record } = parseDocumentBytes(bytes, path.basename(f));
-      records.push(record);
+      if (path.extname(f).toLowerCase() === '.qr') {
+        const text = fs.readFileSync(f, 'utf-8');
+        const qrRes = parseQrBatch(text);
+        records.push(...qrRes.records);
+        for (const item of qrRes.items) {
+          if (!item.ok) {
+            errors.push({ file: `${f}:${item.lineNumber}`, error: item.error ?? 'Invalid QR string' });
+          }
+        }
+      } else {
+        const bytes = new Uint8Array(fs.readFileSync(f));
+        const { record } = parseDocumentBytes(bytes, path.basename(f));
+        records.push(record);
+      }
     } catch (err) {
       errors.push({ file: f, error: (err as Error).message });
     }
@@ -206,7 +222,8 @@ function printHelp(): void {
   console.log(`FapiaoDesk (报销台) v${VERSION} — 100% Local-First Offline Chinese E-Invoice Workbench
 
 Usage:
-  fapiaodesk scan <dir-or-files...> [options]     Parse XML/OFD/PDF, block duplicates, pair itineraries
+  fapiaodesk scan <dir-or-files...> [options]     Parse XML/OFD/PDF/.qr, block duplicates, pair itineraries
+  fapiaodesk qr <qr-string-or-file> [options]     Parse official Chinese VAT / 数电票 QR strings & audit
   fapiaodesk match <dir-or-files...> --cap <yuan> Exact DP budget matcher (top-3 optimal invoice combos)
   fapiaodesk export <dir-or-files...> [options]   Export Finance .xlsx, UTF-8 BOM .csv, and A4 Imposed .pdf
   fapiaodesk ledger <list|clear|import|export>    Inspect or manage local cross-month claimed invoice ledger
@@ -668,6 +685,118 @@ function cmdLedger(args: ParsedArgs): number {
   return 1;
 }
 
+function cmdQr(args: ParsedArgs): number {
+  if (args.positionals.length === 0) {
+    console.error('Error: Provide a Chinese invoice QR string or path to a .qr/.txt file.');
+    return 1;
+  }
+
+  const s = makeStyler(useAnsi(args.flags));
+  const ledgerPath =
+    typeof args.flags['ledger'] === 'string' ? path.resolve(args.flags['ledger']) : defaultLedgerPath();
+  const ledger = loadLedger(ledgerPath);
+  const profile = buildProfileFromFlags(args.flags);
+
+  const rawChunks: string[] = [];
+  for (const input of args.positionals) {
+    const resolved = path.resolve(input);
+    if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+      rawChunks.push(fs.readFileSync(resolved, 'utf-8'));
+    } else {
+      rawChunks.push(input);
+    }
+  }
+
+  const batch = parseQrBatch(rawChunks.join('\n'), {
+    buyerName: profile.companyName,
+    buyerTaxId: profile.taxId,
+    taxRate: typeof args.flags['tax-rate'] === 'string' ? args.flags['tax-rate'] : undefined,
+    sellerName: typeof args.flags['seller'] === 'string' ? args.flags['seller'] : undefined,
+  });
+
+  const audit = auditBatch(batch.records, {
+    companyProfile: profile,
+    historyLedger: ledger,
+  });
+
+  for (const r of batch.records) {
+    if (audit.blockerDocIds.has(r.id)) r.selected = false;
+  }
+  const cleanAudit = auditBatch(batch.records, {
+    companyProfile: profile,
+    historyLedger: ledger,
+  });
+
+  let committedCount = 0;
+  if (typeof args.flags['commit'] === 'string' && args.flags['commit'].trim()) {
+    const entries = createLedgerEntriesFromBatch(batch.records, args.flags['commit'].trim());
+    saveLedger(ledgerPath, mergeLedgerEntries(ledger, entries));
+    committedCount = entries.length;
+  }
+
+  if (args.flags['json']) {
+    console.log(
+      JSON.stringify(
+        {
+          successCount: batch.successCount,
+          errorCount: batch.errorCount,
+          errors: batch.items
+            .filter((i) => !i.ok)
+            .map((i) => ({ lineNumber: i.lineNumber, raw: i.raw, error: i.error })),
+          summary: {
+            selectedInvoices: cleanAudit.selectedInvoiceCount,
+            selectedTotalCents: cleanAudit.selectedTotalCents,
+            selectedTotalFormatted: formatCNY(cleanAudit.selectedTotalCents),
+            blockers: cleanAudit.blockerCount,
+            warnings: cleanAudit.warningCount,
+            committedCount,
+          },
+          issues: cleanAudit.issues,
+          records: batch.records,
+        },
+        null,
+        2,
+      ),
+    );
+    return batch.errorCount > 0 && batch.successCount === 0
+      ? 1
+      : args.flags['fail-on-blocker'] && cleanAudit.blockerCount > 0
+        ? 2
+        : 0;
+  }
+
+  console.log(
+    s.bold(
+      `\nFapiaoDesk QR Importer — ${batch.successCount} parsed, ${batch.errorCount} failed`,
+    ),
+  );
+  for (const item of batch.items) {
+    if (!item.ok || !item.record) {
+      console.log(s.red(`  [ERR L${item.lineNumber}] ${item.error}`));
+      continue;
+    }
+    const r = item.record;
+    const issues = cleanAudit.issuesByDocId[r.id] ?? [];
+    const blocked = issues.some((i) => i.severity === 'blocker');
+    const tag = blocked ? s.red('[BLOCKER]') : s.green('[QR OK]  ');
+    console.log(
+      `  ${tag} ${r.invoiceNumber.padEnd(20)}  ${r.issueDate}  ${formatCNY(r.totalAmountCents).padStart(10)}  ${r.sellerName}`,
+    );
+    for (const iss of issues) {
+      console.log(`    ${iss.severity === 'blocker' ? s.red('✖') : s.yellow('▲')} ${iss.titleZh}: ${iss.detailZh}`);
+    }
+  }
+  if (committedCount > 0) {
+    console.log(s.green(`✓ Committed ${committedCount} QR invoices to ${ledgerPath}`));
+  }
+
+  return batch.errorCount > 0 && batch.successCount === 0
+    ? 1
+    : args.flags['fail-on-blocker'] && cleanAudit.blockerCount > 0
+      ? 2
+      : 0;
+}
+
 export function runCli(argv: string[]): number {
   const args = parseArgv(argv);
   if (args.flags['version'] || args.flags['v']) {
@@ -685,6 +814,8 @@ export function runCli(argv: string[]): number {
         return cmdDemo(args);
       case 'scan':
         return cmdScan(args);
+      case 'qr':
+        return cmdQr(args);
       case 'match':
         return cmdMatch(args);
       case 'export':
