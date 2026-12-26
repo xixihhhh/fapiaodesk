@@ -1,0 +1,37 @@
+name: Bug Report / 问题反馈
+description: Report a parser edge case, audit mismatch, DP bug, or A4/Excel export issue
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "**Privacy Reminder / 隐私提醒**: Please redact real company tax IDs, phone numbers, and personal names before pasting invoice XML/text!"
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Area / 涉及模块
+      options:
+        - 数电票 XML / OFD / PDF Parser
+        - Cross-Month Duplicate / Tax ID Audit
+        - DP Budget Matcher (凑额器)
+        - DiDi / Amap / 12306 Itinerary Pairing
+        - A4 Imposition / PDF Export
+        - Finance Excel (.xlsx) / CSV Export
+        - CLI (`npx fapiaodesk`)
+        - Web Studio UI
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened? / 问题描述
+      placeholder: Describe what you expected vs. what actually occurred.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Sanitized Reproduction Steps / 脱敏复现步骤
+      placeholder: Steps or redacted XML/CLI command to reproduce...
+    validations:
+      required: true

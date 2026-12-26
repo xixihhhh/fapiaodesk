@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: ${{ matrix.os }} · Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [20, 22]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build CLI + Web Studio
+        run: npm run build
+
+      - name: Run Vitest suite
+        run: npm test
+
+      - name: End-to-End CLI Smoke Test (XML/OFD/PDF -> Dedup -> DP Match -> XLSX/CSV/PDF)
+        shell: bash
+        run: |
+          SMOKE_DIR=$(node -e "const fs=require('fs'),os=require('os'),path=require('path');const d=path.join(os.tmpdir(),'fapiaodesk-ci-smoke');fs.mkdirSync(d,{recursive:true});console.log(d.replace(/\\\\/g,'/'));")
+          node dist/cli.js demo "$SMOKE_DIR/batch" --json
+          node dist/cli.js scan "$SMOKE_DIR/batch" --ledger "$SMOKE_DIR/batch/seed-ledger.json" --buyer-tax-id 91110108MA01FAPIAO --no-color
+          node dist/cli.js match "$SMOKE_DIR/batch" --ledger "$SMOKE_DIR/batch/seed-ledger.json" --buyer-tax-id 91110108MA01FAPIAO --cap 1500 --no-color
+          node dist/cli.js export "$SMOKE_DIR/batch" --ledger "$SMOKE_DIR/batch/seed-ledger.json" --buyer-tax-id 91110108MA01FAPIAO --cap 1500 --xlsx "$SMOKE_DIR/report.xlsx" --csv "$SMOKE_DIR/report.csv" --pdf "$SMOKE_DIR/imposition-a4.pdf" --json
+          node -e "const fs=require('fs'),p=require('path'),d=process.argv[1];for(const f of ['report.xlsx','report.csv','imposition-a4.pdf']){const s=fs.statSync(p.join(d,f));if(s.size<200)throw new Error('Invalid output '+f);}" "$SMOKE_DIR"

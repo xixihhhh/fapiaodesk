@@ -1,0 +1,83 @@
+{
+  "name": "fapiaodesk",
+  "version": "0.1.0",
+  "description": "100% Local-First Offline Chinese Digital Invoice (数电票 XML / OFD / PDF) & Itinerary Reimbursement Workbench — Duplicate-Claim Blocker, Dynamic-Programming Budget Matcher, Lossless A4 Imposition & Finance Excel Export.",
+  "type": "module",
+  "license": "MIT",
+  "author": "xixihhhh",
+  "homepage": "https://xixihhhh.github.io/fapiaodesk/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xixihhhh/fapiaodesk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/xixihhhh/fapiaodesk/issues"
+  },
+  "keywords": [
+    "fapiao",
+    "chinese-invoice",
+    "shudianpiao",
+    "ofd",
+    "e-invoice",
+    "reimbursement",
+    "expense-report",
+    "invoice-deduplication",
+    "knapsack",
+    "a4-imposition",
+    "excel-export",
+    "didi-itinerary",
+    "local-first",
+    "offline-first",
+    "privacy",
+    "cli",
+    "typescript",
+    "tax-compliance"
+  ],
+  "bin": {
+    "fapiaodesk": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "npm run build:cli && npm run build:web",
+    "build:cli": "tsup",
+    "build:web": "node -e \"require('fs').rmSync('docs/bundle', { recursive: true, force: true })\" && vite build",
+    "dev": "vite",
+    "dev:cli": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\""
+  },
+  "dependencies": {
+    "fflate": "^0.8.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "lucide-react": "^0.475.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tsup": "^8.5.0",
+    "typescript": "^5.8.3",
+    "vite": "^6.2.0",
+    "vitest": "^3.1.2"
+  }
+}

@@ -1,0 +1,1179 @@
+/* ============================================================================
+ * FapiaoDesk — "Archival Accounting Ledger" Design System
+ * Warm Alabaster Paper (#F7F6F2) default + Archival Obsidian (#09090B) dark toggle
+ * Strict 1px ledger hairlines · Tabular figures · Official Seal Vermilion (#C81E1E)
+ * Zero purple / dark-navy / neon gradients
+ * ========================================================================== */
+
+:root,
+[data-theme='light'] {
+  --bg: #f7f6f2;
+  --surface: #ffffff;
+  --surface-subtle: #f1efe8;
+  --surface-hover: #f7f5ee;
+  --hairline: #dfddd4;
+  --hairline-strong: #c9c6b9;
+  --hairline-inner: #eae8e0;
+
+  --ink: #0c0c0e;
+  --ink-secondary: #52504a;
+  --ink-muted: #7d7a70;
+
+  --vermilion: #c81e1e;
+  --vermilion-soft: #fef2f2;
+  --vermilion-border: #f3c4c4;
+
+  --emerald: #15803d;
+  --emerald-soft: #f0fdf4;
+  --emerald-border: #bbf0cd;
+
+  --amber: #b45309;
+  --amber-soft: #fffbeb;
+  --amber-border: #f4d593;
+
+  --slate-accent: #1e3a5f;
+  --slate-soft: #f1f5f9;
+  --slate-border: #cbd5e1;
+
+  --btn-primary-bg: #0c0c0e;
+  --btn-primary-ink: #ffffff;
+  --btn-primary-hover: #242429;
+
+  --paper-shadow: 0 2px 10px rgba(12, 12, 14, 0.06), 0 1px 2px rgba(12, 12, 14, 0.05);
+}
+
+[data-theme='dark'] {
+  --bg: #09090b;
+  --surface: #121215;
+  --surface-subtle: #18181c;
+  --surface-hover: #1e1e24;
+  --hairline: #26262c;
+  --hairline-strong: #393942;
+  --hairline-inner: #1f1f25;
+
+  --ink: #f4f3ee;
+  --ink-secondary: #a8a59d;
+  --ink-muted: #76736c;
+
+  --vermilion: #ef4444;
+  --vermilion-soft: rgba(239, 68, 68, 0.12);
+  --vermilion-border: rgba(239, 68, 68, 0.36);
+
+  --emerald: #22c55e;
+  --emerald-soft: rgba(34, 197, 94, 0.12);
+  --emerald-border: rgba(34, 197, 94, 0.34);
+
+  --amber: #f59e0b;
+  --amber-soft: rgba(245, 158, 11, 0.12);
+  --amber-border: rgba(245, 158, 11, 0.34);
+
+  --slate-accent: #7dd3fc;
+  --slate-soft: rgba(56, 189, 248, 0.1);
+  --slate-border: rgba(56, 189, 248, 0.28);
+
+  --btn-primary-bg: #f4f3ee;
+  --btn-primary-ink: #09090b;
+  --btn-primary-hover: #e2e0d7;
+
+  --paper-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.mono {
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', ui-monospace, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* ============================================================================
+ * App Shell & Top Archival Header Bar
+ * ========================================================================== */
+
+.fd-app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.fd-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: 52px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--hairline);
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fd-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+}
+
+.fd-brand-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.fd-brand-name {
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+.fd-brand-sub {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.fd-offline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--emerald);
+  background: var(--emerald-soft);
+  border: 1px solid var(--emerald-border);
+  border-radius: 999px;
+  padding: 2px 8px;
+  margin-left: 4px;
+  white-space: nowrap;
+}
+
+.fd-offline-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--emerald);
+}
+
+.fd-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--hairline);
+  border-radius: 7px;
+  padding: 3px;
+}
+
+.fd-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 5px;
+  transition: background 120ms ease, color 120ms ease;
+  white-space: nowrap;
+}
+
+.fd-nav-btn:hover {
+  color: var(--ink);
+  background: var(--surface-hover);
+}
+
+.fd-nav-btn.active {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.fd-nav-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  border: 1px solid var(--hairline);
+}
+
+.fd-nav-badge.danger {
+  background: var(--vermilion-soft);
+  color: var(--vermilion);
+  border-color: var(--vermilion-border);
+}
+
+.fd-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* ============================================================================
+ * Buttons & Controls
+ * ========================================================================== */
+
+.fd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.fd-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--hairline-strong);
+}
+
+.fd-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.fd-btn-primary {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+  border-color: var(--btn-primary-bg);
+  font-weight: 600;
+}
+
+.fd-btn-primary:hover {
+  background: var(--btn-primary-hover);
+  border-color: var(--btn-primary-hover);
+}
+
+.fd-btn-vermilion {
+  background: var(--vermilion);
+  color: #ffffff;
+  border-color: var(--vermilion);
+  font-weight: 600;
+}
+
+.fd-btn-vermilion:hover {
+  filter: brightness(0.92);
+}
+
+.fd-btn-emerald {
+  background: var(--emerald);
+  color: #ffffff;
+  border-color: var(--emerald);
+  font-weight: 600;
+}
+
+.fd-btn-emerald:hover {
+  filter: brightness(0.92);
+}
+
+.fd-btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-secondary);
+}
+
+.fd-btn-ghost:hover {
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+
+.fd-btn-icon {
+  width: 30px;
+  padding: 0;
+}
+
+.fd-btn-sm {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+/* ============================================================================
+ * Executive KPI Ledger Ribbon
+ * ========================================================================== */
+
+.fd-kpi-strip {
+  display: grid;
+  grid-template-columns: 1.35fr 1.15fr 1.05fr 1.25fr;
+  background: var(--surface);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.fd-kpi-cell {
+  padding: 10px 18px;
+  border-right: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fd-kpi-cell:last-child {
+  border-right: none;
+}
+
+.fd-kpi-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+}
+
+.fd-kpi-value-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 1px;
+}
+
+.fd-kpi-figure {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.fd-kpi-figure.danger {
+  color: var(--vermilion);
+}
+
+.fd-kpi-figure.ok {
+  color: var(--emerald);
+}
+
+.fd-kpi-sub {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fd-progress-track {
+  width: 100%;
+  height: 5px;
+  background: var(--surface-subtle);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 4px;
+  border: 1px solid var(--hairline-inner);
+}
+
+.fd-progress-fill {
+  height: 100%;
+  background: var(--emerald);
+  transition: width 180ms ease;
+}
+
+.fd-progress-fill.over {
+  background: var(--vermilion);
+}
+
+/* ============================================================================
+ * Main Workspace Layout (Split Workbench + Dedicated Tabs)
+ * ========================================================================== */
+
+.fd-main {
+  flex: 1;
+  padding: 14px 18px 18px;
+  max-width: 1680px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.fd-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.58fr) minmax(380px, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.fd-card {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.fd-card-head {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+}
+
+.fd-card-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.fd-card-sub {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+
+/* ============================================================================
+ * Vermilion Compliance Blocker Banner
+ * ========================================================================== */
+
+.fd-alert-banner {
+  background: var(--vermilion-soft);
+  border: 1px solid var(--vermilion-border);
+  border-radius: 8px;
+  padding: 10px 13px;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fd-alert-left {
+  display: flex;
+  gap: 9px;
+  min-width: 0;
+}
+
+.fd-alert-icon {
+  color: var(--vermilion);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.fd-alert-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.fd-alert-item {
+  font-size: 12px;
+  color: var(--ink);
+  line-height: 1.4;
+}
+
+.fd-alert-item strong {
+  color: var(--vermilion);
+  font-weight: 700;
+}
+
+.fd-alert-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* ============================================================================
+ * Ledger Toolbar & Archival Table
+ * ========================================================================== */
+
+.fd-toolbar {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fd-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.fd-pill {
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  border-radius: 5px;
+  padding: 3px 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fd-pill:hover {
+  border-color: var(--hairline-strong);
+  color: var(--ink);
+}
+
+.fd-pill.active {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+  border-color: var(--btn-primary-bg);
+  font-weight: 600;
+}
+
+.fd-pill.danger-active {
+  background: var(--vermilion);
+  color: #fff;
+  border-color: var(--vermilion);
+}
+
+.fd-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.fd-search-box svg {
+  position: absolute;
+  left: 8px;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.fd-input {
+  height: 28px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 0 9px;
+  font-size: 12px;
+  color: var(--ink);
+  outline: none;
+}
+
+.fd-input:focus {
+  border-color: var(--ink);
+}
+
+.fd-search-input {
+  padding-left: 26px;
+  width: 200px;
+}
+
+.fd-dropzone-bar {
+  padding: 7px 12px;
+  border-bottom: 1px dashed var(--hairline-strong);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.fd-dropzone-bar:hover,
+.fd-dropzone-bar.dragging {
+  background: var(--emerald-soft);
+  border-color: var(--emerald);
+  color: var(--emerald);
+}
+
+.fd-table-wrap {
+  overflow-x: auto;
+  max-height: 600px;
+  overflow-y: auto;
+}
+
+.fd-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.fd-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--hairline);
+  white-space: nowrap;
+}
+
+.fd-table td {
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--hairline-inner);
+  vertical-align: middle;
+}
+
+.fd-table tbody tr {
+  transition: background 90ms ease;
+}
+
+.fd-table tbody tr:hover {
+  background: var(--surface-hover);
+}
+
+.fd-table tbody tr.row-blocked {
+  background: var(--vermilion-soft);
+}
+
+.fd-table tbody tr.row-unselected {
+  opacity: 0.62;
+}
+
+.fd-table tbody tr.row-blocked.row-unselected {
+  opacity: 0.92;
+}
+
+.fd-table tbody tr.row-matched {
+  box-shadow: inset 3px 0 0 var(--emerald);
+}
+
+.fd-checkbox {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+
+.fd-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1.5px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.fd-status-tag.cleared {
+  color: var(--emerald);
+  background: var(--emerald-soft);
+  border: 1px solid var(--emerald-border);
+}
+
+.fd-status-tag.blocked {
+  color: var(--vermilion);
+  background: var(--vermilion-soft);
+  border: 1px solid var(--vermilion-border);
+}
+
+.fd-status-tag.warning {
+  color: var(--amber);
+  background: var(--amber-soft);
+  border: 1px solid var(--amber-border);
+}
+
+.fd-status-tag.itinerary {
+  color: var(--slate-accent);
+  background: var(--slate-soft);
+  border: 1px solid var(--slate-border);
+}
+
+.fd-fmt-tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+}
+
+.fd-pair-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--emerald);
+  background: var(--emerald-soft);
+  border: 1px solid var(--emerald-border);
+  border-radius: 4px;
+  padding: 0.5px 5px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.fd-cell-primary {
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.fd-cell-sub {
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-top: 1px;
+  line-height: 1.3;
+}
+
+.fd-cell-issue {
+  font-size: 11px;
+  color: var(--vermilion);
+  font-weight: 500;
+  margin-top: 2px;
+}
+
+.fd-cell-warn {
+  font-size: 11px;
+  color: var(--amber);
+  font-weight: 500;
+  margin-top: 2px;
+}
+
+.fd-amount-cell {
+  text-align: right;
+  font-weight: 700;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* ============================================================================
+ * Right Workbench Stack: DP Matcher + Live A4 Imposition Preview
+ * ========================================================================== */
+
+.fd-right-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fd-dp-body {
+  padding: 11px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.fd-dp-cap-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fd-cap-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 0 8px;
+  height: 30px;
+}
+
+.fd-cap-input-wrap span {
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-right: 4px;
+}
+
+.fd-cap-input {
+  border: none;
+  background: transparent;
+  width: 82px;
+  font-size: 14px;
+  font-weight: 700;
+  outline: none;
+}
+
+.fd-range {
+  width: 100%;
+  accent-color: var(--ink);
+  cursor: pointer;
+  margin: 0;
+}
+
+.fd-presets {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.fd-preset-group {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.fd-combo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fd-combo-row {
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.fd-combo-row:hover {
+  border-color: var(--hairline-strong);
+  background: var(--surface-hover);
+}
+
+.fd-combo-row.exact {
+  border-color: var(--emerald-border);
+  background: var(--emerald-soft);
+}
+
+.fd-combo-rank {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--hairline);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.fd-combo-row.exact .fd-combo-rank {
+  background: var(--emerald);
+  color: #fff;
+  border-color: var(--emerald);
+}
+
+/* ============================================================================
+ * A4 WYSIWYG Imposition Preview Stage
+ * ========================================================================== */
+
+.fd-imp-controls {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.fd-toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  border-radius: 5px;
+  padding: 3px 7px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.fd-toggle-chip.on {
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.fd-a4-stage {
+  background: var(--surface-subtle);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.fd-a4-paper {
+  background: #ffffff;
+  border: 1px solid var(--hairline-strong);
+  box-shadow: var(--paper-shadow);
+  width: 100%;
+  max-width: 315px;
+  aspect-ratio: 210 / 297;
+  display: block;
+}
+
+.fd-a4-paper-lg {
+  max-width: 560px;
+}
+
+.fd-export-bar {
+  padding: 10px 12px;
+  border-top: 1px solid var(--hairline);
+  background: var(--surface);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+/* ============================================================================
+ * Dedicated Full-Width Views (Tab 2 Matcher, Tab 3 Print Studio, Tab 4 History)
+ * ========================================================================== */
+
+.fd-matcher-grid {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.fd-print-grid {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.fd-setting-group {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--hairline-inner);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fd-setting-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.fd-sheet-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--surface);
+}
+
+.fd-cat-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.fd-cat-bar-row {
+  display: grid;
+  grid-template-columns: 74px 1fr 82px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+/* ============================================================================
+ * Modals & Toast
+ * ========================================================================== */
+
+.fd-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(9, 9, 11, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.fd-modal {
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 10px;
+  width: 100%;
+  max-width: 540px;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
+}
+
+.fd-modal-head {
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.fd-modal-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fd-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.fd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fd-field label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.fd-field input,
+.fd-field select {
+  height: 32px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 0 9px;
+  font-size: 12.5px;
+}
+
+.fd-field input:focus,
+.fd-field select:focus {
+  outline: none;
+  border-color: var(--ink);
+}
+
+.fd-modal-foot {
+  padding: 11px 16px;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fd-toast {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 70;
+  background: var(--ink);
+  color: var(--surface);
+  padding: 9px 16px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fd-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-subtle);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+@media (max-width: 1180px) {
+  .fd-split-grid,
+  .fd-matcher-grid,
+  .fd-print-grid {
+    grid-template-columns: 1fr;
+  }
+  .fd-kpi-strip {
+    grid-template-columns: 1fr 1fr;
+  }
+  .fd-offline-pill {
+    display: none;
+  }
+}
+
+@media print {
+  .fd-topbar,
+  .fd-kpi-strip,
+  .fd-alert-banner,
+  .fd-print-controls-hide {
+    display: none !important;
+  }
+  body {
+    background: #ffffff;
+  }
+}

@@ -1,0 +1,2204 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Archive,
+  Building2,
+  Calculator,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  History,
+  Keyboard,
+  Languages,
+  Layers,
+  Link2,
+  Moon,
+  Pencil,
+  Plus,
+  Printer,
+  Scissors,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  Sun,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import {
+  ALL_CATEGORIES,
+  CATEGORY_META,
+  DEFAULT_COMPANY_PROFILE,
+  DEFAULT_IMPOSITION_CONFIG,
+  type BudgetMatchMode,
+  type CompanyProfile,
+  type ImpositionConfig,
+  type InvoiceCategory,
+  type InvoiceRecord,
+  type LedgerEntry,
+} from '@engine/types';
+import { centsToChineseUppercase, centsToYuan, formatCNY, yuanToCents } from '@engine/money';
+import { parseDocumentBytes } from '@engine/parsers';
+import { pairItineraries } from '@engine/pairing';
+import {
+  auditBatch,
+  createLedgerEntriesFromBatch,
+  mergeLedgerEntries,
+} from '@engine/dedup';
+import { matchBudget } from '@engine/knapsack';
+import { buildImpositionPlan } from '@engine/imposition';
+import { exportFinanceCsv, exportFinanceXlsx, exportImposedA4Pdf } from '@engine/export';
+import { buildRealisticDemoBatch } from '@engine/samples';
+import { LogoMark } from './components/LogoMark';
+import { A4PreviewSvg } from './components/A4PreviewSvg';
+import { InvoiceEditModal } from './components/InvoiceEditModal';
+import { CompanyProfileModal } from './components/CompanyProfileModal';
+import { ShortcutsModal } from './components/ShortcutsModal';
+import { STRINGS, type Lang } from './i18n';
+
+type ActiveTab = 'ledger' | 'matcher' | 'imposition' | 'history';
+type FilterMode = 'all' | InvoiceCategory | 'itinerary' | 'issues';
+
+const STORAGE_KEYS = {
+  records: 'fapiaodesk_v1_records',
+  ledger: 'fapiaodesk_v1_ledger',
+  profile: 'fapiaodesk_v1_profile',
+  imposition: 'fapiaodesk_v1_imposition',
+  theme: 'fapiaodesk_v1_theme',
+  lang: 'fapiaodesk_v1_lang',
+  cap: 'fapiaodesk_v1_cap_cents',
+};
+
+function safeLoadJson<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+function downloadBlob(bytes: Uint8Array, fileName: string, mime: string): void {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const blob = new Blob([copy], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function initState() {
+  const savedRecords = safeLoadJson<InvoiceRecord[]>(STORAGE_KEYS.records);
+  const savedLedger = safeLoadJson<LedgerEntry[]>(STORAGE_KEYS.ledger);
+  const savedProfile = safeLoadJson<CompanyProfile>(STORAGE_KEYS.profile);
+
+  if (savedRecords && savedRecords.length > 0) {
+    return {
+      records: savedRecords,
+      ledger: savedLedger ?? [],
+      profile: savedProfile ?? DEFAULT_COMPANY_PROFILE,
+    };
+  }
+  const demo = buildRealisticDemoBatch();
+  return {
+    records: demo.parsedRecords,
+    ledger: savedLedger && savedLedger.length > 0 ? savedLedger : demo.seedHistoryLedger,
+    profile: savedProfile ?? demo.companyProfile,
+  };
+}
+
+export default function App() {
+  const initial = useMemo(() => initState(), []);
+
+  const [lang, setLang] = useState<Lang>(() => {
+    const saved = localStorage.getItem(STORAGE_KEYS.lang);
+    return saved === 'en' ? 'en' : 'zh';
+  });
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = localStorage.getItem(STORAGE_KEYS.theme);
+    return saved === 'dark' ? 'dark' : 'light';
+  });
+  const [activeTab, setActiveTab] = useState<ActiveTab>('ledger');
+
+  const [records, setRecords] = useState<InvoiceRecord[]>(initial.records);
+  const [historyLedger, setHistoryLedger] = useState<LedgerEntry[]>(initial.ledger);
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfile>(initial.profile);
+  const [impConfig, setImpConfig] = useState<ImpositionConfig>(() => {
+    const saved = safeLoadJson<ImpositionConfig>(STORAGE_KEYS.imposition);
+    return saved ? { ...DEFAULT_IMPOSITION_CONFIG, ...saved } : DEFAULT_IMPOSITION_CONFIG;
+  });
+
+  // Ledger filtering
+  const [filterMode, setFilterMode] = useState<FilterMode>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [dragging, setDragging] = useState(false);
+
+  // DP Budget Matcher state
+  const [capCents, setCapCents] = useState<number>(() => {
+    const saved = Number(localStorage.getItem(STORAGE_KEYS.cap));
+    return Number.isFinite(saved) && saved > 0 ? saved : 150000; // Default ¥1,500.00!
+  });
+  const [capInput, setCapInput] = useState<string>(() => centsToYuan(capCents));
+  const [dpMode, setDpMode] = useState<BudgetMatchMode>('max-under');
+  const [dpCategories, setDpCategories] = useState<InvoiceCategory[]>([]);
+  const [appliedRank, setAppliedRank] = useState<number | null>(null);
+
+  // A4 Preview page index (default to Sheet 1 — shows real 2-up invoice + paired itinerary!)
+  const [previewPageIndex, setPreviewPageIndex] = useState<number>(1);
+
+  // History Ledger search
+  const [historySearch, setHistorySearch] = useState('');
+
+  // Modals & Toast
+  const [editingRecord, setEditingRecord] = useState<InvoiceRecord | null | 'new'>(null);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const ledgerImportRef = useRef<HTMLInputElement>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  const t = STRINGS[lang];
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3600);
+  }, []);
+
+  // Theme & persistence effects
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem(STORAGE_KEYS.theme, theme);
+  }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    localStorage.setItem(STORAGE_KEYS.lang, lang);
+  }, [lang]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.records, JSON.stringify(records));
+  }, [records]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.ledger, JSON.stringify(historyLedger));
+  }, [historyLedger]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.profile, JSON.stringify(companyProfile));
+  }, [companyProfile]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.imposition, JSON.stringify(impConfig));
+  }, [impConfig]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.cap, String(capCents));
+  }, [capCents]);
+
+  // Core deterministic engine pipelines (memoized)
+  const pairing = useMemo(() => pairItineraries(records), [records]);
+
+  const auditReport = useMemo(
+    () =>
+      auditBatch(records, {
+        companyProfile,
+        historyLedger,
+        pairing,
+        referenceDate: '2025-12-26',
+      }),
+    [records, companyProfile, historyLedger, pairing],
+  );
+
+  const pinnedIds = useMemo(
+    () => new Set(records.filter((r) => r.kind === 'invoice' && r.pinned).map((r) => r.id)),
+    [records],
+  );
+
+  const dpResult = useMemo(
+    () =>
+      matchBudget(records, {
+        capCents,
+        mode: dpMode,
+        categories: dpCategories.length > 0 ? dpCategories : undefined,
+        excludeDocIds: auditReport.blockerDocIds,
+        pinnedDocIds: pinnedIds,
+        maxResults: 3,
+      }),
+    [records, capCents, dpMode, dpCategories, auditReport.blockerDocIds, pinnedIds],
+  );
+
+  const impositionPlan = useMemo(
+    () => buildImpositionPlan(records, impConfig, pairing),
+    [records, impConfig, pairing],
+  );
+
+  const totalPreviewPages =
+    impositionPlan.sheets.length + (impConfig.includeCoverSheet ? 1 : 0);
+
+  // Clamp previewPageIndex safely
+  const safePageIndex = useMemo(() => {
+    if (totalPreviewPages <= 0) return 0;
+    if (previewPageIndex >= totalPreviewPages) return totalPreviewPages - 1;
+    if (previewPageIndex < 0) return 0;
+    return previewPageIndex;
+  }, [previewPageIndex, totalPreviewPages]);
+
+  // Filtered table rows — surface Compliance Blockers at top so red-flagged invoices are impossible to miss!
+  const filteredRecords = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const matched = records.filter((r) => {
+      if (filterMode === 'itinerary' && r.kind !== 'itinerary') return false;
+      if (filterMode === 'issues') {
+        const docIssues = auditReport.issuesByDocId[r.id];
+        if (!docIssues || docIssues.length === 0) return false;
+      } else if (
+        filterMode !== 'all' &&
+        filterMode !== 'itinerary' &&
+        (r.kind !== 'invoice' || r.category !== filterMode)
+      ) {
+        return false;
+      }
+
+      if (!q) return true;
+      return (
+        r.invoiceNumber.toLowerCase().includes(q) ||
+        r.sellerName.toLowerCase().includes(q) ||
+        r.buyerName.toLowerCase().includes(q) ||
+        r.itemSummary.toLowerCase().includes(q) ||
+        r.fileName.toLowerCase().includes(q)
+      );
+    });
+    return matched.sort((a, b) => {
+      const aBlock = auditReport.blockerDocIds.has(a.id) ? 0 : 1;
+      const bBlock = auditReport.blockerDocIds.has(b.id) ? 0 : 1;
+      return aBlock - bBlock;
+    });
+  }, [records, filterMode, searchQuery, auditReport.issuesByDocId, auditReport.blockerDocIds]);
+
+  const activeSelectedIds = useMemo(
+    () => new Set(records.filter((r) => r.kind === 'invoice' && r.selected).map((r) => r.id)),
+    [records],
+  );
+
+  // Actions
+  const handleLoadDemo = useCallback(() => {
+    const demo = buildRealisticDemoBatch();
+    setRecords(demo.parsedRecords);
+    setHistoryLedger((prev) => mergeLedgerEntries(prev, demo.seedHistoryLedger));
+    setCompanyProfile(demo.companyProfile);
+    setCapCents(150000);
+    setCapInput('1500.00');
+    setDpCategories([]);
+    setAppliedRank(null);
+    setFilterMode('all');
+    setPreviewPageIndex(2); // Sheet 2 has DiDi invoice + paired DiDi itinerary right together!
+    showToast(t.demoLoadedToast);
+  }, [showToast, t.demoLoadedToast]);
+
+  const handleImportFiles = useCallback(
+    async (fileList: FileList | File[]) => {
+      const files = Array.from(fileList);
+      if (files.length === 0) return;
+
+      const parsed: InvoiceRecord[] = [];
+      const failed: string[] = [];
+
+      for (const file of files) {
+        try {
+          const buf = await file.arrayBuffer();
+          const { record } = parseDocumentBytes(new Uint8Array(buf), file.name);
+          parsed.push(record);
+        } catch {
+          failed.push(file.name);
+        }
+      }
+
+      if (parsed.length > 0) {
+        setRecords((prev) => {
+          const next = [...prev, ...parsed];
+          const nextPairing = pairItineraries(next);
+          const nextAudit = auditBatch(next, {
+            companyProfile,
+            historyLedger,
+            pairing: nextPairing,
+            referenceDate: '2025-12-26',
+          });
+          // Automatically uncheck newly imported blocker items so total stays clean
+          return next.map((r) =>
+            parsed.some((p) => p.id === r.id) && nextAudit.blockerDocIds.has(r.id)
+              ? { ...r, selected: false }
+              : r,
+          );
+        });
+        showToast(
+          `${t.importedToast} ${parsed.length} ${t.filesUnit}${
+            failed.length > 0 ? ` (${failed.length} skipped)` : ''
+          }`,
+        );
+      } else if (failed.length > 0) {
+        showToast(
+          lang === 'zh'
+            ? `无法解析文件：${failed.join(', ')}（请上传 .xml / .ofd / .pdf）`
+            : `Could not parse: ${failed.join(', ')} (expected .xml / .ofd / .pdf)`,
+        );
+      }
+    },
+    [companyProfile, historyLedger, lang, showToast, t.filesUnit, t.importedToast],
+  );
+
+  const handleApplyCombo = useCallback(
+    (invoiceIds: string[], rank: number) => {
+      const picked = new Set(invoiceIds);
+      setRecords((prev) =>
+        prev.map((r) => {
+          if (r.kind === 'invoice') {
+            return { ...r, selected: picked.has(r.id) };
+          }
+          const partnerInv = pairing.itineraryToInvoice[r.id];
+          return { ...r, selected: Boolean(partnerInv && picked.has(partnerInv.id)) };
+        }),
+      );
+      setAppliedRank(rank);
+      setPreviewPageIndex(impConfig.includeCoverSheet ? 1 : 0);
+      showToast(
+        lang === 'zh'
+          ? `已应用方案 #${rank}（共 ${invoiceIds.length} 张发票，配套行程单已同步勾选）`
+          : `Applied Combo #${rank} (${invoiceIds.length} invoices + paired itineraries selected)`,
+      );
+    },
+    [impConfig.includeCoverSheet, lang, pairing.itineraryToInvoice, showToast],
+  );
+
+  const handleUncheckBlockers = useCallback(() => {
+    setRecords((prev) =>
+      prev.map((r) => (auditReport.blockerDocIds.has(r.id) ? { ...r, selected: false } : r)),
+    );
+    showToast(
+      lang === 'zh'
+        ? `已取消勾选全部 ${auditReport.blockerDocIds.size} 张风控阻断票`
+        : `Unchecked all ${auditReport.blockerDocIds.size} blocked invoices`,
+    );
+  }, [auditReport.blockerDocIds, lang, showToast]);
+
+  const handleSelectAllClear = useCallback(() => {
+    setRecords((prev) =>
+      prev.map((r) => ({
+        ...r,
+        selected: !auditReport.blockerDocIds.has(r.id),
+      })),
+    );
+    setAppliedRank(null);
+  }, [auditReport.blockerDocIds]);
+
+  const handleExportXlsx = useCallback(() => {
+    const bytes = exportFinanceXlsx({
+      records,
+      companyProfile,
+      auditReport,
+      pairing,
+      batchTitle: impConfig.batchTitle,
+    });
+    downloadBlob(
+      bytes,
+      `FapiaoDesk_报销汇总_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    showToast(lang === 'zh' ? '已导出财务 3 表 Excel (.xlsx，含 SUM/SUMIF 公式)' : 'Exported 3-sheet Finance Excel (.xlsx)');
+  }, [auditReport, companyProfile, impConfig.batchTitle, lang, pairing, records, showToast]);
+
+  const handleExportPdf = useCallback(() => {
+    const { pdfBytes, pageCount } = exportImposedA4Pdf(
+      {
+        records,
+        companyProfile,
+        auditReport,
+        pairing,
+        batchTitle: impConfig.batchTitle,
+      },
+      impConfig,
+    );
+    downloadBlob(
+      pdfBytes,
+      `FapiaoDesk_A4拼版_${impConfig.layout}_${new Date().toISOString().slice(0, 10)}.pdf`,
+      'application/pdf',
+    );
+    showToast(
+      lang === 'zh'
+        ? `已导出可打印 A4 PDF（共 ${pageCount} 页 · ${impConfig.layout.toUpperCase()}）`
+        : `Exported printable A4 PDF (${pageCount} pages · ${impConfig.layout.toUpperCase()})`,
+    );
+  }, [auditReport, companyProfile, impConfig, lang, pairing, records, showToast]);
+
+  const handleExportCsv = useCallback(() => {
+    const bytes = exportFinanceCsv({
+      records,
+      companyProfile,
+      auditReport,
+      pairing,
+      batchTitle: impConfig.batchTitle,
+    });
+    downloadBlob(
+      bytes,
+      `FapiaoDesk_报销明细_${new Date().toISOString().slice(0, 10)}.csv`,
+      'text/csv;charset=utf-8',
+    );
+    showToast(lang === 'zh' ? '已导出 Excel 兼容 UTF-8 BOM CSV' : 'Exported Excel-safe UTF-8 BOM CSV');
+  }, [auditReport, companyProfile, impConfig.batchTitle, lang, pairing, records, showToast]);
+
+  const handleCommitBatchToLedger = useCallback(() => {
+    const cleanSelected = records.filter(
+      (r) => r.kind === 'invoice' && r.selected && !auditReport.blockerDocIds.has(r.id),
+    );
+    if (cleanSelected.length === 0) {
+      showToast(lang === 'zh' ? '没有可归档的已选合规发票' : 'No cleared selected invoices to archive');
+      return;
+    }
+    const entries = createLedgerEntriesFromBatch(
+      cleanSelected,
+      impConfig.batchTitle || `报销批次 ${new Date().toISOString().slice(0, 10)}`,
+    );
+    setHistoryLedger((prev) => mergeLedgerEntries(prev, entries));
+    showToast(t.committedToast);
+  }, [auditReport.blockerDocIds, impConfig.batchTitle, lang, records, showToast, t.committedToast]);
+
+  // Global desktop keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === 'Escape') {
+        setEditingRecord(null);
+        setShowProfileModal(false);
+        setShowShortcutsModal(false);
+        return;
+      }
+      if (e.key === '?') {
+        e.preventDefault();
+        setShowShortcutsModal((v) => !v);
+      } else if (e.key === '1') {
+        setActiveTab('ledger');
+      } else if (e.key === '2') {
+        setActiveTab('matcher');
+      } else if (e.key === '3') {
+        setActiveTab('imposition');
+      } else if (e.key === '4') {
+        setActiveTab('history');
+      } else if (e.key.toLowerCase() === 'd') {
+        handleLoadDemo();
+      } else if (e.key.toLowerCase() === 'm') {
+        const top = dpResult.solutions[0];
+        if (top) handleApplyCombo(top.invoiceIds, top.rank);
+      } else if (e.key.toLowerCase() === 'n') {
+        setEditingRecord('new');
+      } else if (e.key.toLowerCase() === 'e') {
+        handleExportXlsx();
+      } else if (e.key.toLowerCase() === 'p') {
+        handleExportPdf();
+      } else if (e.key.toLowerCase() === 't') {
+        setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+      } else if (e.key.toLowerCase() === 'l') {
+        setLang((prev) => (prev === 'zh' ? 'en' : 'zh'));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [dpResult.solutions, handleApplyCombo, handleExportPdf, handleExportXlsx, handleLoadDemo]);
+
+  // Budget progress metrics
+  const quotaPct = capCents > 0 ? Math.min(130, (auditReport.selectedTotalCents / capCents) * 100) : 0;
+  const quotaDiffCents = auditReport.selectedTotalCents - capCents;
+
+  // Blocker issues for red-flag banner
+  const blockerIssues = useMemo(
+    () => auditReport.issues.filter((i) => i.severity === 'blocker'),
+    [auditReport.issues],
+  );
+
+  // Choose default A4 preview sheet showing paired DiDi invoice + itinerary when available on mount
+  useEffect(() => {
+    const pairedSheetIdx = impositionPlan.sheets.findIndex((sh) =>
+      sh.slots.some((sl) => sl.document.kind === 'itinerary'),
+    );
+    if (pairedSheetIdx >= 0) {
+      setPreviewPageIndex(pairedSheetIdx + (impConfig.includeCoverSheet ? 1 : 0));
+    }
+    // Only adjust once when demo loads initially
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const filteredHistory = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    if (!q) return historyLedger;
+    return historyLedger.filter(
+      (e) =>
+        e.invoiceNumber.toLowerCase().includes(q) ||
+        e.batchName.toLowerCase().includes(q) ||
+        e.sellerName.toLowerCase().includes(q),
+    );
+  }, [historyLedger, historySearch]);
+
+  const totalItinerariesCount = records.filter((r) => r.kind === 'itinerary').length;
+
+  const pageLabel = (idx: number) => {
+    if (impConfig.includeCoverSheet && idx === 0) return t.impCoverPage;
+    const sheetNo = impConfig.includeCoverSheet ? idx : idx + 1;
+    return `${t.impSheetLabel} ${sheetNo}/${Math.max(1, impositionPlan.sheets.length)}`;
+  };
+
+  return (
+    <div
+      className="fd-app"
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!dragging) setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setDragging(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        if (e.dataTransfer.files.length > 0) {
+          void handleImportFiles(e.dataTransfer.files);
+        }
+      }}
+    >
+      {/* Hidden File Inputs */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept=".xml,.ofd,.pdf"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          if (e.target.files) void handleImportFiles(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={ledgerImportRef}
+        type="file"
+        accept=".json"
+        style={{ display: 'none' }}
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          try {
+            const parsed = JSON.parse(await f.text()) as LedgerEntry[] | { entries?: LedgerEntry[] };
+            const incoming = Array.isArray(parsed) ? parsed : (parsed.entries ?? []);
+            setHistoryLedger((prev) => mergeLedgerEntries(prev, incoming));
+            showToast(
+              lang === 'zh'
+                ? `已合并导入 ${incoming.length} 条历史防重记录`
+                : `Imported ${incoming.length} ledger entries`,
+            );
+          } catch {
+            showToast(lang === 'zh' ? '历史台账 JSON 格式无效' : 'Invalid ledger JSON file');
+          }
+          e.target.value = '';
+        }}
+      />
+
+      {/* ====================================================================
+       * Top Archival Utility Bar
+       * ==================================================================== */}
+      <header className="fd-topbar">
+        <div className="fd-brand">
+          <LogoMark size={26} />
+          <div className="fd-brand-title">
+            <span className="fd-brand-name">{t.brandName}</span>
+            <span className="fd-brand-sub">{t.brandSub}</span>
+          </div>
+          <span className="fd-offline-pill">
+            <span className="fd-offline-dot" />
+            {t.offlinePill}
+          </span>
+        </div>
+
+        <nav className="fd-nav" aria-label="Workspace Tabs">
+          <button
+            type="button"
+            className={`fd-nav-btn ${activeTab === 'ledger' ? 'active' : ''}`}
+            onClick={() => setActiveTab('ledger')}
+          >
+            <FileText size={13.5} />
+            {t.tabLedger}
+            <span className={`fd-nav-badge mono ${auditReport.blockerCount > 0 ? 'danger' : ''}`}>
+              {records.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`fd-nav-btn ${activeTab === 'matcher' ? 'active' : ''}`}
+            onClick={() => setActiveTab('matcher')}
+          >
+            <Calculator size={13.5} />
+            {t.tabMatcher}
+          </button>
+          <button
+            type="button"
+            className={`fd-nav-btn ${activeTab === 'imposition' ? 'active' : ''}`}
+            onClick={() => setActiveTab('imposition')}
+          >
+            <Layers size={13.5} />
+            {t.tabImposition}
+            <span className="fd-nav-badge mono">{impositionPlan.sheets.length}</span>
+          </button>
+          <button
+            type="button"
+            className={`fd-nav-btn ${activeTab === 'history' ? 'active' : ''}`}
+            onClick={() => setActiveTab('history')}
+          >
+            <History size={13.5} />
+            {t.tabHistory}
+            <span className="fd-nav-badge mono">{historyLedger.length}</span>
+          </button>
+        </nav>
+
+        <div className="fd-topbar-actions">
+          <button type="button" className="fd-btn" onClick={handleLoadDemo}>
+            <Sparkles size={13} />
+            {t.loadDemo}
+          </button>
+          <button
+            type="button"
+            className="fd-btn fd-btn-primary"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Upload size={13} />
+            {t.importFiles}
+          </button>
+          <button
+            type="button"
+            className="fd-btn"
+            onClick={() => setShowProfileModal(true)}
+            title={`${companyProfile.companyName} (${companyProfile.taxId})`}
+          >
+            <Building2 size={13} />
+            {t.taxProfile}
+          </button>
+          <button
+            type="button"
+            className="fd-btn fd-btn-icon"
+            onClick={() => setShowShortcutsModal(true)}
+            title={t.shortcuts}
+            aria-label={t.shortcuts}
+          >
+            <Keyboard size={14} />
+          </button>
+          <button
+            type="button"
+            className="fd-btn fd-btn-icon"
+            onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+            title={theme === 'light' ? 'Obsidian Dark' : 'Alabaster Light'}
+            aria-label="Toggle Theme"
+          >
+            {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
+          </button>
+          <button
+            type="button"
+            className="fd-btn fd-btn-sm"
+            onClick={() => setLang((prev) => (prev === 'zh' ? 'en' : 'zh'))}
+          >
+            <Languages size={13} />
+            {lang === 'zh' ? 'EN' : '中文'}
+          </button>
+        </div>
+      </header>
+
+      {/* ====================================================================
+       * Executive KPI Ledger Ribbon
+       * ==================================================================== */}
+      <section className="fd-kpi-strip" aria-label="Reimbursement Summary">
+        <div className="fd-kpi-cell">
+          <div className="fd-kpi-label">
+            <span>{t.kpiSelected}</span>
+            <span className="mono">
+              {auditReport.selectedInvoiceCount} {t.invoiceCountSuffix} · {auditReport.selectedItineraryCount}{' '}
+              {t.itineraryCountSuffix}
+            </span>
+          </div>
+          <div className="fd-kpi-value-row">
+            <span className="fd-kpi-figure mono">{formatCNY(auditReport.selectedTotalCents)}</span>
+            <span className="fd-kpi-sub" title={centsToChineseUppercase(auditReport.selectedTotalCents)}>
+              {t.uppercasePrefix}：{centsToChineseUppercase(auditReport.selectedTotalCents)}
+            </span>
+          </div>
+          <div className="fd-kpi-sub mono">
+            {t.preTax} {formatCNY(auditReport.selectedWithoutTaxCents)} · {t.taxAmt}{' '}
+            {formatCNY(auditReport.selectedTaxCents)}
+          </div>
+        </div>
+
+        <div className="fd-kpi-cell">
+          <div className="fd-kpi-label">
+            <span>{t.kpiBlockers}</span>
+            {auditReport.blockerCount > 0 && (
+              <button
+                type="button"
+                className="fd-btn fd-btn-sm"
+                style={{
+                  height: 20,
+                  padding: '0 6px',
+                  fontSize: 10.5,
+                  color: 'var(--vermilion)',
+                  borderColor: 'var(--vermilion-border)',
+                }}
+                onClick={() => {
+                  setActiveTab('ledger');
+                  setFilterMode((m) => (m === 'issues' ? 'all' : 'issues'));
+                }}
+              >
+                {filterMode === 'issues' ? t.bannerShowAll : t.blockerAction}
+              </button>
+            )}
+          </div>
+          <div className="fd-kpi-value-row">
+            <span
+              className={`fd-kpi-figure mono ${auditReport.blockerCount > 0 ? 'danger' : 'ok'}`}
+            >
+              {auditReport.blockerCount > 0
+                ? `${auditReport.blockerCount} ${lang === 'zh' ? '项阻断' : 'Blocked'}`
+                : t.blockerClean}
+            </span>
+            {auditReport.warningCount > 0 && (
+              <span className="fd-status-tag warning">
+                {auditReport.warningCount} {lang === 'zh' ? '预警' : 'Warn'}
+              </span>
+            )}
+          </div>
+          <div className="fd-kpi-sub">
+            {auditReport.blockerCount > 0
+              ? lang === 'zh'
+                ? `${auditReport.duplicateCount} 跨月重复 · ${auditReport.taxMismatchCount} 抬头税号不符 (${formatCNY(auditReport.blockedTotalCents)} 已拦截)`
+                : `${auditReport.duplicateCount} duplicate · ${auditReport.taxMismatchCount} tax-ID mismatch (${formatCNY(auditReport.blockedTotalCents)} held)`
+              : lang === 'zh'
+                ? `税号 ${companyProfile.taxId} 全部核验一致`
+                : `All verified against ${companyProfile.taxId}`}
+          </div>
+        </div>
+
+        <div className="fd-kpi-cell">
+          <div className="fd-kpi-label">
+            <span>{t.kpiBudget}</span>
+            <span className="mono">
+              {lang === 'zh' ? '额度' : 'Cap'} {formatCNY(capCents)}
+            </span>
+          </div>
+          <div className="fd-kpi-value-row">
+            <span className="fd-kpi-figure mono">
+              {capCents > 0 ? `${Math.round((auditReport.selectedTotalCents / capCents) * 1000) / 10}%` : '—'}
+            </span>
+            <span
+              className="fd-kpi-sub mono"
+              style={{
+                color:
+                  quotaDiffCents === 0
+                    ? 'var(--emerald)'
+                    : quotaDiffCents > 0
+                      ? 'var(--vermilion)'
+                      : 'var(--ink-secondary)',
+                fontWeight: quotaDiffCents === 0 ? 700 : 500,
+              }}
+            >
+              {quotaDiffCents === 0
+                ? `★ ${t.dpExactHit}`
+                : quotaDiffCents < 0
+                  ? `${t.dpUnused} ${formatCNY(Math.abs(quotaDiffCents))}`
+                  : `${t.dpOverspend} ${formatCNY(quotaDiffCents)}`}
+            </span>
+          </div>
+          <div className="fd-progress-track">
+            <div
+              className={`fd-progress-fill ${quotaDiffCents > 0 ? 'over' : ''}`}
+              style={{ width: `${Math.min(100, quotaPct)}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="fd-kpi-cell">
+          <div className="fd-kpi-label">
+            <span>{t.kpiImposition}</span>
+            <span className="mono">
+              {impConfig.layout.toUpperCase()} · {impConfig.bindingMarginMm}mm
+            </span>
+          </div>
+          <div className="fd-kpi-value-row" style={{ justifyContent: 'space-between', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 7, whiteSpace: 'nowrap' }}>
+              <span className="fd-kpi-figure mono" style={{ whiteSpace: 'nowrap' }}>
+                {impositionPlan.sheets.length}{' '}
+                <span style={{ fontSize: 12.5, fontWeight: 600 }}>{t.sheetsUnit}</span>
+              </span>
+              <span className="fd-kpi-sub" style={{ whiteSpace: 'nowrap' }}>
+                {t.pairedLabel} {pairing.pairedItineraryIds.size}/{totalItinerariesCount}
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+              <button type="button" className="fd-btn fd-btn-sm" onClick={handleExportXlsx}>
+                <FileSpreadsheet size={12.5} />
+                .xlsx
+              </button>
+              <button type="button" className="fd-btn fd-btn-sm fd-btn-primary" onClick={handleExportPdf}>
+                <Printer size={12.5} />
+                A4 PDF
+              </button>
+            </div>
+          </div>
+          <div className="fd-kpi-sub">
+            {lang === 'zh'
+              ? `含封面单共 ${totalPreviewPages} 页 · 行程单自动紧邻排布 · 红章 0 裁切`
+              : `${totalPreviewPages} total pages w/ cover · paired itineraries adjacent`}
+          </div>
+        </div>
+      </section>
+
+      {/* ====================================================================
+       * Main Workspace Content
+       * ==================================================================== */}
+      <main className="fd-main">
+        {/* TAB 1: SPLIT WORKBENCH (LEDGER + DP MATCHER + LIVE A4 PREVIEW) */}
+        {activeTab === 'ledger' && (
+          <div className="fd-split-grid">
+            {/* LEFT COLUMN: RED-FLAG AUDIT BANNER + INVOICE LEDGER TABLE */}
+            <div>
+              {blockerIssues.length > 0 && (
+                <div className="fd-alert-banner" role="alert">
+                  <div className="fd-alert-left">
+                    <ShieldAlert size={18} className="fd-alert-icon" />
+                    <div className="fd-alert-list">
+                      {blockerIssues.slice(0, 3).map((iss) => (
+                        <div key={iss.id} className="fd-alert-item">
+                          <strong>
+                            [{lang === 'zh' ? iss.titleZh : iss.titleEn}]
+                          </strong>{' '}
+                          {lang === 'zh' ? iss.detailZh : iss.detailEn}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="fd-alert-actions">
+                    <button
+                      type="button"
+                      className="fd-btn fd-btn-sm"
+                      onClick={() => setFilterMode((m) => (m === 'issues' ? 'all' : 'issues'))}
+                    >
+                      {filterMode === 'issues' ? t.bannerShowAll : t.bannerInspect}
+                    </button>
+                    {records.some((r) => r.selected && auditReport.blockerDocIds.has(r.id)) && (
+                      <button
+                        type="button"
+                        className="fd-btn fd-btn-sm fd-btn-vermilion"
+                        onClick={handleUncheckBlockers}
+                      >
+                        {t.uncheckBlockers}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="fd-card">
+                {/* Dropzone strip */}
+                <div
+                  className={`fd-dropzone-bar ${dragging ? 'dragging' : ''}`}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                    <Upload size={13.5} />
+                    {t.dropHint}
+                  </span>
+                  <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                    XML · OFD (GB/T 33190) · PDF
+                  </span>
+                </div>
+
+                {/* Filter + Search + Actions Toolbar */}
+                <div className="fd-toolbar">
+                  <div className="fd-filter-pills">
+                    <button
+                      type="button"
+                      className={`fd-pill ${filterMode === 'all' ? 'active' : ''}`}
+                      onClick={() => setFilterMode('all')}
+                    >
+                      {t.filterAll} ({records.length})
+                    </button>
+                    {ALL_CATEGORIES.filter((c) =>
+                      records.some((r) => r.kind === 'invoice' && r.category === c),
+                    ).map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        className={`fd-pill ${filterMode === cat ? 'active' : ''}`}
+                        onClick={() => setFilterMode(cat)}
+                      >
+                        {lang === 'zh' ? CATEGORY_META[cat].shortZh : CATEGORY_META[cat].shortEn}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className={`fd-pill ${filterMode === 'itinerary' ? 'active' : ''}`}
+                      onClick={() => setFilterMode('itinerary')}
+                    >
+                      {t.filterItinerary} ({totalItinerariesCount})
+                    </button>
+                    <button
+                      type="button"
+                      className={`fd-pill ${
+                        filterMode === 'issues' ? 'danger-active' : ''
+                      }`}
+                      style={
+                        filterMode !== 'issues' && auditReport.issues.length > 0
+                          ? { color: 'var(--vermilion)', borderColor: 'var(--vermilion-border)' }
+                          : undefined
+                      }
+                      onClick={() => setFilterMode('issues')}
+                    >
+                      {t.filterIssues} ({auditReport.issues.length})
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <div className="fd-search-box">
+                      <Search size={13} />
+                      <input
+                        className="fd-input fd-search-input"
+                        placeholder={t.searchPlaceholder}
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="fd-btn fd-btn-sm"
+                      onClick={handleSelectAllClear}
+                    >
+                      {t.selectAllClear}
+                    </button>
+                    <button
+                      type="button"
+                      className="fd-btn fd-btn-sm"
+                      onClick={() => setEditingRecord('new')}
+                    >
+                      <Plus size={12.5} />
+                      {t.addManual}
+                    </button>
+                    {records.length > 0 && (
+                      <button
+                        type="button"
+                        className="fd-btn fd-btn-sm fd-btn-ghost"
+                        onClick={() => {
+                          setRecords([]);
+                          setAppliedRank(null);
+                        }}
+                      >
+                        {t.clearBatch}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Dense Archival Ledger Table */}
+                {records.length === 0 ? (
+                  <div style={{ padding: '48px 24px', textAlign: 'center' }}>
+                    <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 6 }}>
+                      {t.emptyTitle}
+                    </div>
+                    <div style={{ color: 'var(--ink-secondary)', maxWidth: 440, margin: '0 auto 16px' }}>
+                      {t.emptyDesc}
+                    </div>
+                    <div style={{ display: 'inline-flex', gap: 8 }}>
+                      <button type="button" className="fd-btn fd-btn-primary" onClick={handleLoadDemo}>
+                        <Sparkles size={13.5} />
+                        {t.loadDemo}
+                      </button>
+                      <button
+                        type="button"
+                        className="fd-btn"
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        <Upload size={13.5} />
+                        {t.importFiles}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="fd-table-wrap">
+                    <table className="fd-table">
+                      <thead>
+                        <tr>
+                          <th style={{ width: 32 }}>
+                            <input
+                              type="checkbox"
+                              className="fd-checkbox"
+                              checked={
+                                records.length > 0 &&
+                                records
+                                  .filter((r) => !auditReport.blockerDocIds.has(r.id))
+                                  .every((r) => r.selected)
+                              }
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setRecords((prev) =>
+                                  prev.map((r) => ({
+                                    ...r,
+                                    selected: checked && !auditReport.blockerDocIds.has(r.id),
+                                  })),
+                                );
+                                setAppliedRank(null);
+                              }}
+                              aria-label="Toggle All Cleared"
+                            />
+                          </th>
+                          <th style={{ width: 76 }}>{t.colStatus}</th>
+                          <th style={{ width: 46 }}>{t.colFormat}</th>
+                          <th style={{ width: 175 }}>{t.colNumber}</th>
+                          <th>{t.colSeller}</th>
+                          <th style={{ width: 64 }}>{t.colCategory}</th>
+                          <th style={{ width: 100, textAlign: 'right' }}>{t.colAmount}</th>
+                          <th style={{ width: 64, textAlign: 'right' }}>{t.colActions}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredRecords.map((rec) => {
+                          const docIssues = auditReport.issuesByDocId[rec.id] ?? [];
+                          const hasBlocker = docIssues.some((i) => i.severity === 'blocker');
+                          const hasWarning = docIssues.some((i) => i.severity === 'warning');
+                          const pairedItin =
+                            rec.kind === 'invoice' ? pairing.invoiceToItinerary[rec.id] : undefined;
+                          const pairedInv =
+                            rec.kind === 'itinerary' ? pairing.itineraryToInvoice[rec.id] : undefined;
+
+                          const rowClasses = [
+                            hasBlocker ? 'row-blocked' : '',
+                            !rec.selected ? 'row-unselected' : '',
+                            rec.selected && appliedRank !== null && rec.kind === 'invoice'
+                              ? 'row-matched'
+                              : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' ');
+
+                          return (
+                            <tr key={rec.id} className={rowClasses}>
+                              <td>
+                                <input
+                                  type="checkbox"
+                                  className="fd-checkbox"
+                                  checked={rec.selected}
+                                  onChange={(e) => {
+                                    const nextChecked = e.target.checked;
+                                    setRecords((prev) =>
+                                      prev.map((item) =>
+                                        item.id === rec.id
+                                          ? { ...item, selected: nextChecked }
+                                          : item,
+                                      ),
+                                    );
+                                    setAppliedRank(null);
+                                  }}
+                                />
+                              </td>
+                              <td>
+                                {hasBlocker ? (
+                                  <span className="fd-status-tag blocked">
+                                    <ShieldAlert size={11} />
+                                    {t.statusBlocked}
+                                  </span>
+                                ) : hasWarning ? (
+                                  <span className="fd-status-tag warning">
+                                    <AlertTriangle size={11} />
+                                    {t.statusWarn}
+                                  </span>
+                                ) : rec.kind === 'itinerary' ? (
+                                  <span className="fd-status-tag itinerary">
+                                    <Link2 size={11} />
+                                    {t.statusItinerary}
+                                  </span>
+                                ) : (
+                                  <span className="fd-status-tag cleared">
+                                    <ShieldCheck size={11} />
+                                    {t.statusCleared}
+                                  </span>
+                                )}
+                              </td>
+                              <td>
+                                <span className="fd-fmt-tag mono">
+                                  {rec.format.toUpperCase()}
+                                </span>
+                              </td>
+                              <td>
+                                <div className="mono" style={{ fontSize: 11.5, fontWeight: 600 }}>
+                                  {rec.invoiceNumber || '—'}
+                                </div>
+                                <div className="fd-cell-sub mono">
+                                  {rec.issueDate}
+                                  {rec.verified && (
+                                    <span style={{ color: 'var(--emerald)', marginLeft: 5 }}>
+                                      ✓ {t.verifiedMark}
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td>
+                                <div className="fd-cell-primary">
+                                  {rec.sellerName}
+                                  {pairedItin && (
+                                    <span className="fd-pair-tag">
+                                      <Link2 size={10} />
+                                      {t.pairedBadge}
+                                    </span>
+                                  )}
+                                  {pairedInv && (
+                                    <span className="fd-pair-tag">
+                                      <Link2 size={10} />
+                                      {t.pairedWithInv} #{pairedInv.invoiceNumber.slice(-6)}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="fd-cell-sub">{rec.itemSummary}</div>
+                                {docIssues.map((iss) => (
+                                  <div
+                                    key={iss.id}
+                                    className={
+                                      iss.severity === 'blocker' ? 'fd-cell-issue' : 'fd-cell-warn'
+                                    }
+                                  >
+                                    {iss.severity === 'blocker' ? '✖ ' : '▲ '}
+                                    {lang === 'zh' ? iss.detailZh : iss.detailEn}
+                                  </div>
+                                ))}
+                              </td>
+                              <td>
+                                <span
+                                  style={{
+                                    fontSize: 11.5,
+                                    color: 'var(--ink-secondary)',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {lang === 'zh'
+                                    ? CATEGORY_META[rec.category].shortZh
+                                    : CATEGORY_META[rec.category].shortEn}
+                                </span>
+                              </td>
+                              <td className="fd-amount-cell mono">
+                                <span
+                                  style={{
+                                    color: hasBlocker
+                                      ? 'var(--vermilion)'
+                                      : rec.kind === 'itinerary'
+                                        ? 'var(--ink-secondary)'
+                                        : 'var(--ink)',
+                                    textDecoration: hasBlocker ? 'line-through' : 'none',
+                                  }}
+                                >
+                                  {formatCNY(rec.totalAmountCents)}
+                                </span>
+                                {rec.kind === 'itinerary' && (
+                                  <div className="fd-cell-sub" style={{ fontWeight: 400 }}>
+                                    {lang === 'zh' ? '不重复计入' : 'companion'}
+                                  </div>
+                                )}
+                              </td>
+                              <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                {rec.kind === 'invoice' && !hasBlocker && (
+                                  <button
+                                    type="button"
+                                    className="fd-btn fd-btn-ghost fd-btn-icon"
+                                    style={{
+                                      width: 24,
+                                      height: 24,
+                                      color: rec.pinned ? 'var(--amber)' : 'var(--ink-muted)',
+                                    }}
+                                    title={t.dpPinnedHint}
+                                    onClick={() =>
+                                      setRecords((prev) =>
+                                        prev.map((item) =>
+                                          item.id === rec.id
+                                            ? { ...item, pinned: !item.pinned }
+                                            : item,
+                                        ),
+                                      )
+                                    }
+                                  >
+                                    <Star size={12.5} fill={rec.pinned ? 'currentColor' : 'none'} />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="fd-btn fd-btn-ghost fd-btn-icon"
+                                  style={{ width: 24, height: 24 }}
+                                  title={lang === 'zh' ? '编辑/核对字段' : 'Edit & verify'}
+                                  onClick={() => setEditingRecord(rec)}
+                                >
+                                  <Pencil size={12.5} />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* RIGHT COLUMN: DP BUDGET MATCHER + LIVE WYSIWYG A4 PREVIEW */}
+            <div className="fd-right-stack">
+              {/* CARD 1: DP BUDGET MATCHER */}
+              <div className="fd-card">
+                <div className="fd-card-head">
+                  <div>
+                    <div className="fd-card-title">
+                      <Calculator size={14} />
+                      {t.dpTitle}
+                    </div>
+                    <div className="fd-card-sub">
+                      {t.dpSub} · {t.solvedIn}{' '}
+                      <span className="mono">{dpResult.elapsedMs.toFixed(2)}ms</span>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 3 }}>
+                    <button
+                      type="button"
+                      className={`fd-pill ${dpMode === 'max-under' ? 'active' : ''}`}
+                      onClick={() => setDpMode('max-under')}
+                    >
+                      {t.dpModeUnder}
+                    </button>
+                    <button
+                      type="button"
+                      className={`fd-pill ${dpMode === 'closest' ? 'active' : ''}`}
+                      onClick={() => setDpMode('closest')}
+                    >
+                      {t.dpModeClosest}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="fd-dp-body">
+                  <div className="fd-dp-cap-row">
+                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                      {t.dpCapLabel}
+                    </span>
+                    <div className="fd-cap-input-wrap">
+                      <span>¥</span>
+                      <input
+                        className="fd-cap-input mono"
+                        value={capInput}
+                        onChange={(e) => {
+                          setCapInput(e.target.value);
+                          try {
+                            const c = yuanToCents(e.target.value);
+                            if (c >= 0 && c <= 10_000_000) setCapCents(c);
+                          } catch {
+                            // Ignore mid-typing incomplete input
+                          }
+                        }}
+                        onBlur={() => setCapInput(centsToYuan(capCents))}
+                      />
+                    </div>
+                  </div>
+
+                  <input
+                    type="range"
+                    className="fd-range"
+                    min={20000}
+                    max={350000}
+                    step={5000}
+                    value={Math.min(350000, Math.max(20000, capCents))}
+                    onChange={(e) => {
+                      const next = Number(e.target.value);
+                      setCapCents(next);
+                      setCapInput(centsToYuan(next));
+                    }}
+                    aria-label={t.dpCapLabel}
+                  />
+
+                  <div className="fd-presets">
+                    <div className="fd-preset-group">
+                      {[50000, 100000, 150000, 200000, 250000].map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          className={`fd-pill mono ${capCents === val ? 'active' : ''}`}
+                          onClick={() => {
+                            setCapCents(val);
+                            setCapInput(centsToYuan(val));
+                          }}
+                        >
+                          ¥{(val / 100).toLocaleString()}
+                        </button>
+                      ))}
+                    </div>
+                    {pinnedIds.size > 0 && (
+                      <span className="fd-status-tag warning">
+                        ★ {pinnedIds.size} {t.pinnedCountLabel}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Top 3 DP Solutions */}
+                  <div className="fd-combo-list">
+                    {dpResult.solutions.length === 0 ? (
+                      <div className="fd-card-sub" style={{ padding: '6px 0' }}>
+                        {t.dpNoMatch}
+                      </div>
+                    ) : (
+                      dpResult.solutions.map((sol) => {
+                        const isCurrentlySelected =
+                          sol.invoiceIds.length === activeSelectedIds.size &&
+                          sol.invoiceIds.every((id) => activeSelectedIds.has(id));
+                        return (
+                          <div
+                            key={sol.rank}
+                            className={`fd-combo-row ${sol.exactMatch ? 'exact' : ''}`}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+                              <span className="fd-combo-rank mono">#{sol.rank}</span>
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                                  <span className="mono" style={{ fontWeight: 700, fontSize: 14 }}>
+                                    {formatCNY(sol.totalCents)}
+                                  </span>
+                                  {sol.exactMatch ? (
+                                    <span className="fd-status-tag cleared">
+                                      ★ {t.dpExactHit}
+                                    </span>
+                                  ) : (
+                                    <span className="fd-card-sub mono">
+                                      {sol.diffCents < 0
+                                        ? `${t.dpUnused} ${formatCNY(Math.abs(sol.diffCents))}`
+                                        : `${t.dpOverspend} ${formatCNY(sol.diffCents)}`}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="fd-cell-sub">
+                                  {sol.itemCount} {t.invoiceCountSuffix} · {sol.utilizationPct.toFixed(1)}% ·{' '}
+                                  {sol.invoiceIds
+                                    .slice(0, 3)
+                                    .map((id) => {
+                                      const doc = records.find((r) => r.id === id);
+                                      return doc
+                                        ? lang === 'zh'
+                                          ? CATEGORY_META[doc.category].shortZh
+                                          : CATEGORY_META[doc.category].shortEn
+                                        : '';
+                                    })
+                                    .join('+')}
+                                  {sol.invoiceIds.length > 3 ? '…' : ''}
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className={`fd-btn fd-btn-sm ${
+                                isCurrentlySelected
+                                  ? 'fd-btn-emerald'
+                                  : sol.rank === 1
+                                    ? 'fd-btn-primary'
+                                    : ''
+                              }`}
+                              onClick={() => handleApplyCombo(sol.invoiceIds, sol.rank)}
+                            >
+                              {isCurrentlySelected ? <Check size={12} /> : null}
+                              {isCurrentlySelected ? t.dpApplied : t.dpApply}
+                            </button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* CARD 2: LIVE WYSIWYG A4 IMPOSITION PREVIEW + EXPORTS */}
+              <div className="fd-card">
+                <div className="fd-card-head">
+                  <div>
+                    <div className="fd-card-title">
+                      <Layers size={14} />
+                      {t.impTitle}
+                    </div>
+                    <div className="fd-card-sub">
+                      {pageLabel(safePageIndex)} · {impConfig.layout.toUpperCase()} ·{' '}
+                      {impConfig.bindingMarginMm}mm {lang === 'zh' ? '装订边' : 'binding'}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <button
+                      type="button"
+                      className="fd-btn fd-btn-icon fd-btn-sm"
+                      disabled={safePageIndex <= 0}
+                      onClick={() => setPreviewPageIndex((p) => Math.max(0, p - 1))}
+                      aria-label={t.impPrev}
+                    >
+                      <ChevronLeft size={13} />
+                    </button>
+                    <span className="mono" style={{ fontSize: 11.5, padding: '0 4px' }}>
+                      {safePageIndex + 1}/{Math.max(1, totalPreviewPages)}
+                    </span>
+                    <button
+                      type="button"
+                      className="fd-btn fd-btn-icon fd-btn-sm"
+                      disabled={safePageIndex >= totalPreviewPages - 1}
+                      onClick={() =>
+                        setPreviewPageIndex((p) => Math.min(totalPreviewPages - 1, p + 1))
+                      }
+                      aria-label={t.impNext}
+                    >
+                      <ChevronRight size={13} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="fd-imp-controls">
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <button
+                      type="button"
+                      className={`fd-pill ${impConfig.layout === '2up' ? 'active' : ''}`}
+                      onClick={() => setImpConfig((c) => ({ ...c, layout: '2up' }))}
+                    >
+                      {t.imp2Up}
+                    </button>
+                    <button
+                      type="button"
+                      className={`fd-pill ${impConfig.layout === '4up' ? 'active' : ''}`}
+                      onClick={() => setImpConfig((c) => ({ ...c, layout: '4up' }))}
+                    >
+                      {t.imp4Up}
+                    </button>
+                  </div>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <button
+                      type="button"
+                      className={`fd-toggle-chip ${impConfig.showCutLines ? 'on' : ''}`}
+                      onClick={() =>
+                        setImpConfig((c) => ({ ...c, showCutLines: !c.showCutLines }))
+                      }
+                    >
+                      <Scissors size={11} />
+                      {t.impCutLines}
+                    </button>
+                    <button
+                      type="button"
+                      className={`fd-toggle-chip ${impConfig.bindingMarginMm > 0 ? 'on' : ''}`}
+                      onClick={() =>
+                        setImpConfig((c) => ({
+                          ...c,
+                          bindingMarginMm: c.bindingMarginMm > 0 ? 0 : 15,
+                        }))
+                      }
+                    >
+                      {t.impBinding}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="fd-a4-stage">
+                  <A4PreviewSvg
+                    plan={impositionPlan}
+                    config={impConfig}
+                    companyProfile={companyProfile}
+                    auditReport={auditReport}
+                    records={records}
+                    pageIndex={safePageIndex}
+                  />
+                </div>
+
+                <div className="fd-export-bar">
+                  <button type="button" className="fd-btn fd-btn-primary" onClick={handleExportPdf}>
+                    <Printer size={13.5} />
+                    {t.exportPdf}
+                  </button>
+                  <button type="button" className="fd-btn" onClick={handleExportXlsx}>
+                    <FileSpreadsheet size={13.5} />
+                    {t.exportXlsx}
+                  </button>
+                  <button type="button" className="fd-btn" onClick={handleExportCsv}>
+                    <Download size={13.5} />
+                    {t.exportCsv}
+                  </button>
+                  <button
+                    type="button"
+                    className="fd-btn"
+                    style={{ color: 'var(--emerald)', borderColor: 'var(--emerald-border)' }}
+                    onClick={handleCommitBatchToLedger}
+                  >
+                    <Archive size={13.5} />
+                    {t.commitBatch}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: DEDICATED DP BUDGET MATCHER STUDIO */}
+        {activeTab === 'matcher' && (
+          <div className="fd-matcher-grid">
+            <div className="fd-card">
+              <div className="fd-card-head">
+                <div className="fd-card-title">
+                  <Calculator size={15} />
+                  {t.dpTitle}
+                </div>
+              </div>
+
+              <div className="fd-setting-group">
+                <div className="fd-setting-label">
+                  <span>{t.dpCapLabel}</span>
+                  <span className="mono">{formatCNY(capCents)}</span>
+                </div>
+                <div className="fd-cap-input-wrap" style={{ width: '100%' }}>
+                  <span>¥</span>
+                  <input
+                    className="fd-cap-input mono"
+                    style={{ width: '100%' }}
+                    value={capInput}
+                    onChange={(e) => {
+                      setCapInput(e.target.value);
+                      try {
+                        const c = yuanToCents(e.target.value);
+                        if (c >= 0 && c <= 10_000_000) setCapCents(c);
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    onBlur={() => setCapInput(centsToYuan(capCents))}
+                  />
+                </div>
+                <input
+                  type="range"
+                  className="fd-range"
+                  min={10000}
+                  max={500000}
+                  step={5000}
+                  value={Math.min(500000, Math.max(10000, capCents))}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setCapCents(next);
+                    setCapInput(centsToYuan(next));
+                  }}
+                />
+                <div className="fd-preset-group">
+                  {[50000, 100000, 150000, 200000, 300000].map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      className={`fd-pill mono ${capCents === v ? 'active' : ''}`}
+                      onClick={() => {
+                        setCapCents(v);
+                        setCapInput(centsToYuan(v));
+                      }}
+                    >
+                      ¥{(v / 100).toLocaleString()}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="fd-setting-group">
+                <div className="fd-setting-label">
+                  <span>{lang === 'zh' ? '优化策略' : 'Optimization Strategy'}</span>
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    className={`fd-btn fd-btn-sm ${dpMode === 'max-under' ? 'fd-btn-primary' : ''}`}
+                    style={{ flex: 1 }}
+                    onClick={() => setDpMode('max-under')}
+                  >
+                    {t.dpModeUnder}
+                  </button>
+                  <button
+                    type="button"
+                    className={`fd-btn fd-btn-sm ${dpMode === 'closest' ? 'fd-btn-primary' : ''}`}
+                    style={{ flex: 1 }}
+                    onClick={() => setDpMode('closest')}
+                  >
+                    {t.dpModeClosest}
+                  </button>
+                </div>
+              </div>
+
+              <div className="fd-setting-group">
+                <div className="fd-setting-label">
+                  <span>{t.categoryFilterLabel}</span>
+                  {dpCategories.length > 0 && (
+                    <button
+                      type="button"
+                      className="fd-btn fd-btn-ghost fd-btn-sm"
+                      style={{ height: 20, padding: '0 4px' }}
+                      onClick={() => setDpCategories([])}
+                    >
+                      {t.allCategories}
+                    </button>
+                  )}
+                </div>
+                <div className="fd-filter-pills">
+                  {ALL_CATEGORIES.map((cat) => {
+                    const active = dpCategories.includes(cat);
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        className={`fd-pill ${active ? 'active' : ''}`}
+                        onClick={() =>
+                          setDpCategories((prev) =>
+                            prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat],
+                          )
+                        }
+                      >
+                        {lang === 'zh' ? CATEGORY_META[cat].zh : CATEGORY_META[cat].en}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="fd-setting-group">
+                <div className="fd-setting-label">
+                  <span>{lang === 'zh' ? '当前已选分类分布' : 'Selected Category Breakdown'}</span>
+                </div>
+                <div className="fd-cat-bars">
+                  {ALL_CATEGORIES.map((cat) => {
+                    const catCents = auditReport.categoryTotalsCents[cat];
+                    const pct =
+                      auditReport.selectedTotalCents > 0
+                        ? (catCents / auditReport.selectedTotalCents) * 100
+                        : 0;
+                    return (
+                      <div key={cat} className="fd-cat-bar-row">
+                        <span style={{ color: 'var(--ink-secondary)' }}>
+                          {lang === 'zh' ? CATEGORY_META[cat].shortZh : CATEGORY_META[cat].shortEn}
+                        </span>
+                        <div className="fd-progress-track" style={{ marginTop: 0, height: 7 }}>
+                          <div className="fd-progress-fill" style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="mono" style={{ textAlign: 'right', fontWeight: 600 }}>
+                          {formatCNY(catCents)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="fd-card">
+                <div className="fd-card-head">
+                  <div className="fd-card-title">
+                    {lang === 'zh' ? 'Top-3 数学最优发票组合' : 'Top-3 Optimal Invoice Combinations'}
+                  </div>
+                  <span className="fd-card-sub mono">
+                    {dpResult.candidateCount} {lang === 'zh' ? '张合规候选票' : 'eligible'} ·{' '}
+                    {dpResult.algorithmUsed} · {dpResult.elapsedMs.toFixed(2)}ms
+                  </span>
+                </div>
+                <div
+                  style={{
+                    padding: 14,
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                    gap: 12,
+                  }}
+                >
+                  {dpResult.solutions.length === 0 ? (
+                    <div className="fd-card-sub">{t.dpNoMatch}</div>
+                  ) : (
+                    dpResult.solutions.map((sol) => (
+                      <div
+                        key={sol.rank}
+                        className="fd-card"
+                        style={{
+                          borderColor: sol.exactMatch ? 'var(--emerald-border)' : 'var(--hairline)',
+                        }}
+                      >
+                        <div
+                          className="fd-card-head"
+                          style={{
+                            background: sol.exactMatch
+                              ? 'var(--emerald-soft)'
+                              : 'var(--surface-subtle)',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                            <span className="fd-combo-rank mono">#{sol.rank}</span>
+                            <span className="mono" style={{ fontSize: 16, fontWeight: 700 }}>
+                              {formatCNY(sol.totalCents)}
+                            </span>
+                          </div>
+                          {sol.exactMatch ? (
+                            <span className="fd-status-tag cleared">★ {t.dpExactHit}</span>
+                          ) : (
+                            <span className="mono" style={{ fontSize: 11.5, color: 'var(--ink-secondary)' }}>
+                              {sol.diffCents < 0
+                                ? `-${formatCNY(Math.abs(sol.diffCents))}`
+                                : `+${formatCNY(sol.diffCents)}`}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ padding: 11, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          {sol.invoiceIds.map((id) => {
+                            const inv = records.find((r) => r.id === id);
+                            if (!inv) return null;
+                            return (
+                              <div
+                                key={id}
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  gap: 8,
+                                  fontSize: 12,
+                                  paddingBottom: 5,
+                                  borderBottom: '1px solid var(--hairline-inner)',
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {inv.sellerName}
+                                </span>
+                                <span className="mono" style={{ fontWeight: 600, flexShrink: 0 }}>
+                                  {formatCNY(inv.totalAmountCents)}
+                                </span>
+                              </div>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            className="fd-btn fd-btn-primary"
+                            style={{ marginTop: 6, width: '100%' }}
+                            onClick={() => {
+                              handleApplyCombo(sol.invoiceIds, sol.rank);
+                              setActiveTab('imposition');
+                            }}
+                          >
+                            <CheckCircle2 size={13.5} />
+                            {lang === 'zh' ? '应用组合并进入 A4 拼版' : 'Apply & Open A4 Imposition'}
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: FULL A4 IMPOSITION & PRINT STUDIO */}
+        {activeTab === 'imposition' && (
+          <div className="fd-print-grid">
+            <div className="fd-card fd-print-controls-hide">
+              <div className="fd-card-head">
+                <div className="fd-card-title">
+                  <Layers size={15} />
+                  {t.tabImposition}
+                </div>
+              </div>
+
+              <div className="fd-setting-group">
+                <div className="fd-field">
+                  <label>{t.batchTitleLabel}</label>
+                  <input
+                    value={impConfig.batchTitle}
+                    onChange={(e) => setImpConfig((c) => ({ ...c, batchTitle: e.target.value }))}
+                  />
+                </div>
+              </div>
+
+              <div className="fd-setting-group">
+                <div className="fd-setting-label">
+                  <span>{lang === 'zh' ? '拼版密度' : 'Imposition Grid'}</span>
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    className={`fd-btn ${impConfig.layout === '2up' ? 'fd-btn-primary' : ''}`}
+                    style={{ flex: 1 }}
+                    onClick={() => setImpConfig((c) => ({ ...c, layout: '2up' }))}
+                  >
+                    {t.imp2Up}
+                  </button>
+                  <button
+                    type="button"
+                    className={`fd-btn ${impConfig.layout === '4up' ? 'fd-btn-primary' : ''}`}
+                    style={{ flex: 1 }}
+                    onClick={() => setImpConfig((c) => ({ ...c, layout: '4up' }))}
+                  >
+                    {t.imp4Up}
+                  </button>
+                </div>
+              </div>
+
+              <div className="fd-setting-group">
+                <div className="fd-setting-label">
+                  <span>{t.bindingMarginSlider}</span>
+                  <span className="mono">{impConfig.bindingMarginMm} mm</span>
+                </div>
+                <input
+                  type="range"
+                  className="fd-range"
+                  min={0}
+                  max={25}
+                  step={1}
+                  value={impConfig.bindingMarginMm}
+                  onChange={(e) =>
+                    setImpConfig((c) => ({ ...c, bindingMarginMm: Number(e.target.value) }))
+                  }
+                />
+
+                <div className="fd-setting-label">
+                  <span>{t.gutterSlider}</span>
+                  <span className="mono">{impConfig.gutterMm} mm</span>
+                </div>
+                <input
+                  type="range"
+                  className="fd-range"
+                  min={2}
+                  max={14}
+                  step={1}
+                  value={impConfig.gutterMm}
+                  onChange={(e) =>
+                    setImpConfig((c) => ({ ...c, gutterMm: Number(e.target.value) }))
+                  }
+                />
+
+                <div className="fd-setting-label">
+                  <span>{t.sealInsetSlider}</span>
+                  <span className="mono">{impConfig.sealSafetyInsetMm} mm</span>
+                </div>
+                <input
+                  type="range"
+                  className="fd-range"
+                  min={1}
+                  max={7}
+                  step={1}
+                  value={impConfig.sealSafetyInsetMm}
+                  onChange={(e) =>
+                    setImpConfig((c) => ({ ...c, sealSafetyInsetMm: Number(e.target.value) }))
+                  }
+                />
+              </div>
+
+              <div className="fd-setting-group" style={{ gap: 9 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+                  <input
+                    type="checkbox"
+                    className="fd-checkbox"
+                    checked={impConfig.showCutLines}
+                    onChange={(e) =>
+                      setImpConfig((c) => ({ ...c, showCutLines: e.target.checked }))
+                    }
+                  />
+                  {t.impCutLines}
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+                  <input
+                    type="checkbox"
+                    className="fd-checkbox"
+                    checked={impConfig.showBindingHoles}
+                    onChange={(e) =>
+                      setImpConfig((c) => ({ ...c, showBindingHoles: e.target.checked }))
+                    }
+                  />
+                  {lang === 'zh' ? '显示左侧三孔装订定位孔' : 'Show 3-hole punch marks'}
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+                  <input
+                    type="checkbox"
+                    className="fd-checkbox"
+                    checked={impConfig.keepPairedAdjacent}
+                    onChange={(e) =>
+                      setImpConfig((c) => ({ ...c, keepPairedAdjacent: e.target.checked }))
+                    }
+                  />
+                  {t.impPairedAdjacent}
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+                  <input
+                    type="checkbox"
+                    className="fd-checkbox"
+                    checked={impConfig.includeCoverSheet}
+                    onChange={(e) =>
+                      setImpConfig((c) => ({ ...c, includeCoverSheet: e.target.checked }))
+                    }
+                  />
+                  {t.impCover}
+                </label>
+              </div>
+
+              <div className="fd-setting-group" style={{ borderBottom: 'none' }}>
+                <button type="button" className="fd-btn fd-btn-primary" onClick={handleExportPdf}>
+                  <Download size={14} />
+                  {t.exportPdf} ({totalPreviewPages}p)
+                </button>
+                <button type="button" className="fd-btn" onClick={handleExportXlsx}>
+                  <FileSpreadsheet size={14} />
+                  {t.exportXlsx}
+                </button>
+                <button type="button" className="fd-btn" onClick={() => window.print()}>
+                  <Printer size={14} />
+                  {t.printNow}
+                </button>
+              </div>
+            </div>
+
+            <div className="fd-card">
+              <div className="fd-sheet-strip fd-print-controls-hide">
+                {Array.from({ length: Math.max(1, totalPreviewPages) }).map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    className={`fd-pill mono ${safePageIndex === idx ? 'active' : ''}`}
+                    onClick={() => setPreviewPageIndex(idx)}
+                  >
+                    {pageLabel(idx)}
+                  </button>
+                ))}
+              </div>
+              <div className="fd-a4-stage" style={{ padding: 22 }}>
+                <A4PreviewSvg
+                  plan={impositionPlan}
+                  config={impConfig}
+                  companyProfile={companyProfile}
+                  auditReport={auditReport}
+                  records={records}
+                  pageIndex={safePageIndex}
+                  large
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: CROSS-MONTH HISTORY LEDGER */}
+        {activeTab === 'history' && (
+          <div className="fd-card">
+            <div className="fd-card-head">
+              <div>
+                <div className="fd-card-title">
+                  <History size={15} />
+                  {t.historyTitle}
+                </div>
+                <div className="fd-card-sub">{t.historyDesc}</div>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="fd-btn fd-btn-emerald"
+                  onClick={handleCommitBatchToLedger}
+                >
+                  <Archive size={13} />
+                  {t.commitBatch}
+                </button>
+                <button
+                  type="button"
+                  className="fd-btn"
+                  onClick={() => ledgerImportRef.current?.click()}
+                >
+                  <Upload size={13} />
+                  {t.historyImport}
+                </button>
+                <button
+                  type="button"
+                  className="fd-btn"
+                  onClick={() => {
+                    const bytes = new TextEncoder().encode(
+                      JSON.stringify(
+                        { version: 1, exportedAt: new Date().toISOString(), entries: historyLedger },
+                        null,
+                        2,
+                      ),
+                    );
+                    downloadBlob(
+                      bytes,
+                      `fapiaodesk-ledger-${new Date().toISOString().slice(0, 10)}.json`,
+                      'application/json',
+                    );
+                  }}
+                >
+                  <Download size={13} />
+                  {t.historyExport}
+                </button>
+                {historyLedger.length > 0 && (
+                  <button
+                    type="button"
+                    className="fd-btn"
+                    style={{ color: 'var(--vermilion)' }}
+                    onClick={() => {
+                      setHistoryLedger([]);
+                      showToast(lang === 'zh' ? '已清空本地防重历史库' : 'Cleared local history ledger');
+                    }}
+                  >
+                    <Trash2 size={13} />
+                    {t.historyClear}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="fd-toolbar">
+              <div className="fd-search-box">
+                <Search size={13} />
+                <input
+                  className="fd-input fd-search-input"
+                  style={{ width: 320 }}
+                  placeholder={t.historySearch}
+                  value={historySearch}
+                  onChange={(e) => setHistorySearch(e.target.value)}
+                />
+              </div>
+              <span className="fd-card-sub mono">
+                {filteredHistory.length} / {historyLedger.length}{' '}
+                {lang === 'zh' ? '条已归档票号' : 'archived invoices'}
+              </span>
+            </div>
+
+            {filteredHistory.length === 0 ? (
+              <div style={{ padding: 36, textAlign: 'center', color: 'var(--ink-secondary)' }}>
+                {t.historyEmpty}
+              </div>
+            ) : (
+              <div className="fd-table-wrap">
+                <table className="fd-table">
+                  <thead>
+                    <tr>
+                      <th>20-Digit Invoice #</th>
+                      <th>{t.colSeller}</th>
+                      <th>{t.colCategory}</th>
+                      <th>{t.historyBatchCol}</th>
+                      <th>{t.historyDateCol}</th>
+                      <th style={{ textAlign: 'right' }}>{t.colAmount}</th>
+                      <th style={{ textAlign: 'right' }}>{t.colActions}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredHistory.map((entry) => (
+                      <tr key={entry.key}>
+                        <td className="mono" style={{ fontWeight: 600 }}>
+                          {entry.invoiceNumber}
+                        </td>
+                        <td>
+                          <div className="fd-cell-primary">{entry.sellerName}</div>
+                          <div className="fd-cell-sub mono">{entry.issueDate}</div>
+                        </td>
+                        <td>
+                          {lang === 'zh'
+                            ? CATEGORY_META[entry.category]?.zh ?? entry.category
+                            : CATEGORY_META[entry.category]?.en ?? entry.category}
+                        </td>
+                        <td>
+                          <span className="fd-status-tag cleared">{entry.batchName}</span>
+                        </td>
+                        <td className="mono">{entry.claimedAt}</td>
+                        <td className="fd-amount-cell mono">
+                          {formatCNY(entry.totalAmountCents)}
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            className="fd-btn fd-btn-ghost fd-btn-sm"
+                            onClick={() =>
+                              setHistoryLedger((prev) => prev.filter((e) => e.key !== entry.key))
+                            }
+                          >
+                            {t.historyRemove}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Modals */}
+      {editingRecord !== null && (
+        <InvoiceEditModal
+          lang={lang}
+          record={editingRecord === 'new' ? null : editingRecord}
+          companyProfile={companyProfile}
+          onSave={(saved) => {
+            setRecords((prev) => {
+              const exists = prev.some((r) => r.id === saved.id);
+              return exists
+                ? prev.map((r) => (r.id === saved.id ? saved : r))
+                : [saved, ...prev];
+            });
+            setEditingRecord(null);
+            showToast(lang === 'zh' ? '已保存票据并重新执行合规审计' : 'Saved & re-audited');
+          }}
+          onDelete={(id) => {
+            setRecords((prev) => prev.filter((r) => r.id !== id));
+            setEditingRecord(null);
+          }}
+          onClose={() => setEditingRecord(null)}
+        />
+      )}
+
+      {showProfileModal && (
+        <CompanyProfileModal
+          lang={lang}
+          profile={companyProfile}
+          onSave={(next) => {
+            setCompanyProfile(next);
+            setShowProfileModal(false);
+            showToast(
+              lang === 'zh'
+                ? `已更新企业税号抬头 (${next.taxId}) 并重新核验全批票据`
+                : `Updated company tax ID (${next.taxId}) & re-audited`,
+            );
+          }}
+          onClose={() => setShowProfileModal(false)}
+        />
+      )}
+
+      {showShortcutsModal && (
+        <ShortcutsModal lang={lang} onClose={() => setShowShortcutsModal(false)} />
+      )}
+
+      {toast && (
+        <div className="fd-toast" role="status">
+          <CheckCircle2 size={14} />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+}

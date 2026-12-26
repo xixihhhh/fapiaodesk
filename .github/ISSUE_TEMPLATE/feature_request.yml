@@ -1,0 +1,19 @@
+name: Feature Request / 功能建议
+description: Propose a new invoice schema, itinerary provider, or reimbursement workflow feature
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Reimbursement Pain Point / 报销痛点
+      placeholder: What real-world finance or invoice workflow problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution / 建议方案
+      placeholder: Describe how it should work in Web Studio and/or CLI.
+    validations:
+      required: true
