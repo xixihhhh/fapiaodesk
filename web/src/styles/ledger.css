@@ -123,9 +123,110 @@ button {
 
 .fd-app {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   background: var(--bg);
+}
+
+/* In-App WebView Guard Banner (WeChat / XHS / QQ / Weibo / Lark) */
+.fd-webview-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: calc(7px + env(safe-area-inset-top, 0px)) 14px 7px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--hairline-strong);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.4;
+  z-index: 40;
+}
+
+.fd-webview-content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.fd-webview-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--vermilion-border);
+  background: var(--vermilion-soft);
+  color: var(--vermilion);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.fd-webview-text {
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  min-width: 0;
+}
+
+.fd-webview-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.fd-webview-copy.copied {
+  border-color: var(--emerald-border);
+  background: var(--emerald-soft);
+  color: var(--emerald);
+}
+
+.fd-webview-dismiss {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
+.fd-pdf-lock-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--hairline);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.fd-pw-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fd-pw-input-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.fd-pw-privacy-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: var(--emerald-soft);
+  border: 1px solid var(--emerald-border);
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  line-height: 1.4;
 }
 
 .fd-topbar {
@@ -1702,6 +1803,29 @@ button {
 }
 
 @media (max-width: 768px) {
+  .fd-webview-banner {
+    flex-wrap: wrap;
+    padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 6px;
+    gap: 6px;
+  }
+
+  .fd-webview-content {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    flex: 1 1 200px;
+  }
+
+  .fd-webview-text {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  .fd-webview-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
   .fd-topbar {
     height: 48px;
     padding: 0 8px;

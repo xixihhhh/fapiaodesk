@@ -1,4 +1,11 @@
 import { extractTextFromPdfBytes } from './parsers.js';
+import {
+  PdfPasswordError,
+  isPdfPasswordError,
+  type PdfPasswordReason,
+} from './pdf-errors.js';
+
+export { PdfPasswordError, isPdfPasswordError, type PdfPasswordReason };
 
 export interface PositionedTextItem {
   str: string;
@@ -24,6 +31,22 @@ export interface PdfJsExtractOptions {
   workerSrc?: string;
   /** Custom Y-clustering tolerance in PDF points (default 3.5). */
   yTolerance?: number;
+  /** Optional local decryption password for password-protected PDFs (never persisted). */
+  password?: string;
+}
+
+function toPdfPasswordError(err: unknown): PdfPasswordError | null {
+  if (isPdfPasswordError(err)) return err;
+  if (typeof err === 'object' && err !== null) {
+    const rec = err as { name?: string; code?: number; message?: string };
+    if (rec.name === 'PasswordException') {
+      // pdfjs-dist PasswordResponses: NEED_PASSWORD = 1, INCORRECT_PASSWORD = 2
+      const reason: PdfPasswordReason =
+        rec.code === 2 ? 'INCORRECT_PASSWORD' : 'NEED_PASSWORD';
+      return new PdfPasswordError(reason, rec.message);
+    }
+  }
+  return null;
 }
 
 const CJK_CHAR_RE = /[\u3000-\u303f\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]/;
@@ -256,6 +279,7 @@ export async function extractPdfTextWithPdfJs(
 
     const loadingTask = pdfjs.getDocument({
       data: dataCopy,
+      ...(options?.password !== undefined ? { password: options.password } : {}),
       cMapUrl,
       cMapPacked: true,
       useSystemFonts: true,
@@ -319,7 +343,11 @@ export async function extractPdfTextWithPdfJs(
         engine: 'pdfjs-dist',
       };
     }
-  } catch {
+  } catch (err) {
+    const pwErr = toPdfPasswordError(err);
+    if (pwErr) {
+      throw pwErr;
+    }
     // Fall through to lightweight FlateDecode/ToUnicode fallback
   }
 

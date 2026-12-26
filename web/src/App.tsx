@@ -47,6 +47,7 @@ import {
 } from '@engine/types';
 import { centsToChineseUppercase, centsToYuan, formatCNY, yuanToCents } from '@engine/money';
 import { parseDocumentBytesAsync } from '@engine/parsers';
+import { isPdfPasswordError } from '@engine/pdf-errors';
 import { isSupportedImageFile, scanInvoiceQrFromImageFile } from '@engine/qr-image';
 import { summarizePrivacyAudit, type PrivacyResourceEntry } from '@engine/privacy-audit';
 import { pairItineraries } from '@engine/pairing';
@@ -80,11 +81,26 @@ import { BackupRestoreModal } from './components/BackupRestoreModal';
 import { InstallGuideModal } from './components/InstallGuideModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { PrivacyAuditPopover } from './components/PrivacyAuditPopover';
+import { WebViewGuardBanner } from './components/WebViewGuardBanner';
+import { PdfPasswordModal } from './components/PdfPasswordModal';
+import {
+  detectInAppWebView,
+  extractClipboardImageFiles,
+  extractLaunchQueueFiles,
+  isEditableEventTarget,
+  type LaunchQueueLike,
+} from './utils/platform';
 import { detectInitialLang, STRINGS, type Lang } from './i18n';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+interface PendingEncryptedPdf {
+  fileName: string;
+  bytes: Uint8Array;
+  errorMessage: string | null;
 }
 
 type ActiveTab = 'ledger' | 'matcher' | 'imposition' | 'history';
@@ -220,6 +236,10 @@ export default function App() {
   const [showBackupRestoreModal, setShowBackupRestoreModal] = useState(false);
   const [showInstallGuideModal, setShowInstallGuideModal] = useState(false);
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [pendingEncryptedPdfs, setPendingEncryptedPdfs] = useState<PendingEncryptedPdf[]>([]);
+  const [unlockingPdf, setUnlockingPdf] = useState(false);
+  const webviewInfo = useMemo(() => detectInAppWebView(), []);
+  const [webviewDismissed, setWebviewDismissed] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -594,13 +614,37 @@ export default function App() {
     showToast(t.demoLoadedToast);
   }, [showToast, t.demoLoadedToast]);
 
+  const appendParsedRecords = useCallback(
+    (parsed: InvoiceRecord[]) => {
+      if (parsed.length === 0) return;
+      setRecords((prev) => {
+        const next = [...parsed, ...prev];
+        const nextPairing = pairItineraries(next);
+        const nextAudit = auditBatch(next, {
+          companyProfile,
+          historyLedger,
+          pairing: nextPairing,
+          referenceDate: '2025-12-26',
+        });
+        return next.map((r) =>
+          parsed.some((p) => p.id === r.id) && nextAudit.blockerDocIds.has(r.id)
+            ? { ...r, selected: false }
+            : r,
+        );
+      });
+      setAppliedRank(null);
+    },
+    [companyProfile, historyLedger],
+  );
+
   const handleImportFiles = useCallback(
-    async (fileList: FileList | File[]) => {
+    async (fileList: FileList | File[], opts?: { source?: 'paste' | 'launch' | 'drop' }) => {
       const files = Array.from(fileList);
       if (files.length === 0) return;
 
       const parsed: InvoiceRecord[] = [];
       const failed: string[] = [];
+      const encryptedQueue: PendingEncryptedPdf[] = [];
       let qrImageCount = 0;
 
       for (const file of files) {
@@ -618,53 +662,143 @@ export default function App() {
             }
           } else {
             const buf = await file.arrayBuffer();
-            const { record } = await parseDocumentBytesAsync(new Uint8Array(buf), file.name);
-            parsed.push(record);
+            const bytes = new Uint8Array(buf);
+            try {
+              const { record } = await parseDocumentBytesAsync(bytes, file.name);
+              parsed.push(record);
+            } catch (err) {
+              if (isPdfPasswordError(err)) {
+                encryptedQueue.push({
+                  fileName: file.name,
+                  bytes,
+                  errorMessage: null,
+                });
+              } else {
+                failed.push(file.name);
+              }
+            }
           }
         } catch {
           failed.push(file.name);
         }
       }
 
+      if (encryptedQueue.length > 0) {
+        setPendingEncryptedPdfs((prev) => [...prev, ...encryptedQueue]);
+      }
+
       if (parsed.length > 0) {
-        setRecords((prev) => {
-          const next = [...parsed, ...prev];
-          const nextPairing = pairItineraries(next);
-          const nextAudit = auditBatch(next, {
-            companyProfile,
-            historyLedger,
-            pairing: nextPairing,
-            referenceDate: '2025-12-26',
-          });
-          // Automatically uncheck newly imported blocker items so total stays clean
-          return next.map((r) =>
-            parsed.some((p) => p.id === r.id) && nextAudit.blockerDocIds.has(r.id)
-              ? { ...r, selected: false }
-              : r,
+        appendParsedRecords(parsed);
+        if (opts?.source === 'paste' && qrImageCount > 0) {
+          showToast(t.pasteDecodedToast.replace('{n}', String(qrImageCount)));
+        } else {
+          const qrNote =
+            qrImageCount > 0
+              ? lang === 'zh'
+                ? `（含 ${qrImageCount} 张截图二维码识别）`
+                : ` (${qrImageCount} from QR image)`
+              : '';
+          showToast(
+            `${t.importedToast} ${parsed.length} ${t.filesUnit}${qrNote}${
+              failed.length > 0 ? ` · ${failed.length} skipped` : ''
+            }`,
           );
-        });
-        setAppliedRank(null);
-        const qrNote =
-          qrImageCount > 0
-            ? lang === 'zh'
-              ? `（含 ${qrImageCount} 张截图二维码识别）`
-              : ` (${qrImageCount} from QR image)`
-            : '';
-        showToast(
-          `${t.importedToast} ${parsed.length} ${t.filesUnit}${qrNote}${
-            failed.length > 0 ? ` · ${failed.length} skipped` : ''
-          }`,
-        );
-      } else if (failed.length > 0) {
-        showToast(
-          lang === 'zh'
-            ? `未能识别文件：${failed.join(', ')}（支持 .xml / .ofd / .pdf 或清晰的发票二维码截图 PNG/JPG/WebP）`
-            : `Could not parse: ${failed.join(', ')} (expected .xml / .ofd / .pdf or clear invoice QR PNG/JPG/WebP)`,
-        );
+        }
+      } else if (failed.length > 0 && encryptedQueue.length === 0) {
+        if (opts?.source === 'paste') {
+          showToast(t.pasteNoQrToast);
+        } else {
+          showToast(
+            lang === 'zh'
+              ? `未能识别文件：${failed.join(', ')}（支持 .xml / .ofd / .pdf 或清晰的发票二维码截图 PNG/JPG/WebP）`
+              : `Could not parse: ${failed.join(', ')} (expected .xml / .ofd / .pdf or clear invoice QR PNG/JPG/WebP)`,
+          );
+        }
       }
     },
-    [companyProfile, historyLedger, lang, showToast, t.filesUnit, t.importedToast],
+    [
+      appendParsedRecords,
+      companyProfile.companyName,
+      companyProfile.taxId,
+      lang,
+      showToast,
+      t.filesUnit,
+      t.importedToast,
+      t.pasteDecodedToast,
+      t.pasteNoQrToast,
+    ],
   );
+
+  const handleUnlockEncryptedPdf = useCallback(
+    async (password: string) => {
+      const current = pendingEncryptedPdfs[0];
+      if (!current) return;
+      setUnlockingPdf(true);
+      try {
+        const { record } = await parseDocumentBytesAsync(current.bytes, current.fileName, {
+          password,
+        });
+        appendParsedRecords([record]);
+        setPendingEncryptedPdfs((prev) => prev.slice(1));
+        showToast(t.pdfUnlockedToast.replace('{name}', current.fileName));
+      } catch (err) {
+        if (isPdfPasswordError(err)) {
+          setPendingEncryptedPdfs((prev) =>
+            prev.map((item, idx) =>
+              idx === 0 ? { ...item, errorMessage: t.pdfPasswordWrongError } : item,
+            ),
+          );
+        } else {
+          setPendingEncryptedPdfs((prev) => prev.slice(1));
+          showToast(
+            lang === 'zh'
+              ? `未能解析 PDF：${current.fileName}`
+              : `Failed to parse PDF: ${current.fileName}`,
+          );
+        }
+      } finally {
+        setUnlockingPdf(false);
+      }
+    },
+    [
+      appendParsedRecords,
+      lang,
+      pendingEncryptedPdfs,
+      showToast,
+      t.pdfPasswordWrongError,
+      t.pdfUnlockedToast,
+    ],
+  );
+
+  const importFilesRef = useRef(handleImportFiles);
+  importFilesRef.current = handleImportFiles;
+
+  // Global Ctrl+V / Cmd+V Clipboard Image Paste (ignores input/textarea/select focus)
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (isEditableEventTarget(e.target)) return;
+      const images = extractClipboardImageFiles(e.clipboardData);
+      if (images.length === 0) return;
+      e.preventDefault();
+      void importFilesRef.current(images, { source: 'paste' });
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, []);
+
+  // PWA File Handling API (window.launchQueue): open OS-launched XML / OFD / PDF / QR images
+  useEffect(() => {
+    const launchQueue = (window as Window & { launchQueue?: LaunchQueueLike }).launchQueue;
+    if (!launchQueue || typeof launchQueue.setConsumer !== 'function') return;
+
+    launchQueue.setConsumer((launchParams) => {
+      void extractLaunchQueueFiles(launchParams).then((files) => {
+        if (files.length > 0) {
+          void importFilesRef.current(files, { source: 'launch' });
+        }
+      });
+    });
+  }, []);
 
   const handleApplyCombo = useCallback(
     (invoiceIds: string[], rank: number) => {
@@ -805,6 +939,7 @@ export default function App() {
         setShowBackupRestoreModal(false);
         setShowInstallGuideModal(false);
         setShowShortcutsModal(false);
+        setPendingEncryptedPdfs((prev) => prev.slice(1));
         return;
       }
       if (e.key === '?') {
@@ -912,6 +1047,16 @@ export default function App() {
           e.target.value = '';
         }}
       />
+
+      {/* In-App WebView Guard Banner (WeChat / XHS / QQ / Weibo / Lark) */}
+      {webviewInfo.isInApp && !webviewDismissed && (
+        <WebViewGuardBanner
+          lang={lang}
+          appKind={webviewInfo.appKind}
+          onDismiss={() => setWebviewDismissed(true)}
+          onCopied={() => showToast(t.webviewCopiedToast)}
+        />
+      )}
 
       {/* ====================================================================
        * Top Archival Utility Bar
@@ -1317,7 +1462,7 @@ export default function App() {
                     {t.dropHint}
                   </span>
                   <span className="mono fd-dropzone-formats" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-                    XML · OFD · PDF · PNG/JPG/WebP QR
+                    XML · OFD · PDF · Ctrl/⌘+V QR
                   </span>
                 </div>
 
@@ -2659,6 +2804,19 @@ export default function App() {
 
       {showShortcutsModal && (
         <ShortcutsModal lang={lang} onClose={() => setShowShortcutsModal(false)} />
+      )}
+
+      {pendingEncryptedPdfs.length > 0 && pendingEncryptedPdfs[0] && (
+        <PdfPasswordModal
+          lang={lang}
+          fileName={pendingEncryptedPdfs[0].fileName}
+          queuePosition={1}
+          queueTotal={pendingEncryptedPdfs.length}
+          errorMessage={pendingEncryptedPdfs[0].errorMessage}
+          submitting={unlockingPdf}
+          onSubmit={(pw) => void handleUnlockEncryptedPdf(pw)}
+          onSkip={() => setPendingEncryptedPdfs((prev) => prev.slice(1))}
+        />
       )}
 
       {toast && (

@@ -8,6 +8,7 @@ import {
   type SourceFormat,
 } from './types.js';
 import { parseMoneyLoose, sumCents, yuanToCents } from './money.js';
+import { PdfPasswordError, isPdfPasswordError } from './pdf-errors.js';
 
 export interface ParseResult {
   record: InvoiceRecord;
@@ -1176,14 +1177,28 @@ export function parseDocumentBytes(bytes: Uint8Array, fileName: string): ParseRe
 /**
  * Async PDF parser backed by real `pdfjs-dist` CJK positioned text extraction
  * (falling back gracefully to the lightweight FlateDecode/ToUnicode extractor).
+ * Re-throws `PdfPasswordError` when the PDF is encrypted and requires a password.
  */
 export async function parsePdfDocumentAsync(
   bytes: Uint8Array,
   fileName = 'document.pdf',
+  options?: {
+    password?: string;
+    cMapUrl?: string;
+    workerSrc?: string;
+    yTolerance?: number;
+  },
 ): Promise<ParseResult> {
   const { extractPdfTextWithPdfJs } = await import('./pdf-text.js');
-  const extracted = await extractPdfTextWithPdfJs(bytes);
-  return parsePdfText(extracted.text, fileName);
+  try {
+    const extracted = await extractPdfTextWithPdfJs(bytes, options);
+    return parsePdfText(extracted.text, fileName);
+  } catch (err) {
+    if (isPdfPasswordError(err)) {
+      throw new PdfPasswordError(err.code, err.message, fileName);
+    }
+    throw err;
+  }
 }
 
 /**
@@ -1194,6 +1209,12 @@ export async function parsePdfDocumentAsync(
 export async function parseDocumentBytesAsync(
   bytes: Uint8Array,
   fileName: string,
+  options?: {
+    password?: string;
+    cMapUrl?: string;
+    workerSrc?: string;
+    yTolerance?: number;
+  },
 ): Promise<ParseResult> {
   const lower = fileName.toLowerCase();
 
@@ -1215,7 +1236,7 @@ export async function parseDocumentBytesAsync(
     return parseInvoiceOfd(bytes, fileName);
   }
   if (isPdf || lower.endsWith('.pdf')) {
-    return parsePdfDocumentAsync(bytes, fileName);
+    return parsePdfDocumentAsync(bytes, fileName, options);
   }
 
   const text = decodeTextSmart(bytes);

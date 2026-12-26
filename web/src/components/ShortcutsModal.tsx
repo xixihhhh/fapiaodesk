@@ -11,6 +11,7 @@ const ITEMS = [
   { key: '2', zh: '切换至「DP 凑额器」全屏工作室', en: 'Switch to DP Budget Matcher Studio' },
   { key: '3', zh: '切换至「A4 无损拼版」打印工作室', en: 'Switch to A4 Imposition Studio' },
   { key: '4', zh: '切换至「跨月防重库」历史台账与备份', en: 'Switch to Cross-Month History & Backup' },
+  { key: 'Ctrl / ⌘ + V', zh: '直接粘贴微信 / 支付宝发票二维码截图并本地识别', en: 'Paste invoice QR screenshot directly from clipboard' },
   { key: 'Q', zh: '打开二维码快录 / 扫码批量导入面板', en: 'Open Chinese Invoice QR Quick-Import' },
   { key: 'D', zh: '加载 12 月真实感报销包 (16 份文件)', en: 'Load December Realistic Demo Batch' },
   { key: 'M', zh: '一键应用当前最优 DP 凑额组合 (#1)', en: 'Apply Top #1 DP Budget Match' },

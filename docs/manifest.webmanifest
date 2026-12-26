@@ -10,6 +10,19 @@
   "theme_color": "#0C0C0E",
   "lang": "zh-CN",
   "categories": ["finance", "productivity", "utilities"],
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "application/pdf": [".pdf"],
+        "application/ofd": [".ofd"],
+        "application/octet-stream": [".ofd"],
+        "application/xml": [".xml"],
+        "text/xml": [".xml"],
+        "image/*": [".png", ".jpg", ".jpeg", ".webp"]
+      }
+    }
+  ],
   "icons": [
     {
       "src": "assets/icon-192.png",

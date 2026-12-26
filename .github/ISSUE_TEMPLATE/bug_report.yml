@@ -17,7 +17,7 @@ body:
         - DiDi / Amap / 12306 Itinerary Pairing
         - A4 Imposition / PDF Export
         - Finance Excel (.xlsx) / CSV Export
-        - CLI (`npx fapiaodesk`)
+        - CLI (`fapiaodesk` Release tgz / local Node)
         - Web Studio UI
     validations:
       required: true
