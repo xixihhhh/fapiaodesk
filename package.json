@@ -1,7 +1,7 @@
 {
   "name": "fapiaodesk",
-  "version": "0.2.0",
-  "description": "100% Local-First Offline Chinese Digital Invoice (数电票 XML / OFD / PDF / QR) & Itinerary Reimbursement Workbench — Multi-Company Tax-ID Switcher, Duplicate-Claim Blocker, Dynamic-Programming Budget Matcher, Lossless A4 Imposition & Finance Excel Export.",
+  "version": "0.3.0",
+  "description": "100% Local-First Offline Chinese Digital Invoice (数电票 XML / OFD / PDF / QR Screenshot) & Itinerary Reimbursement Workbench — Real CJK PDF Extraction, Direct QR-Photo Scanner, Live Zero-Upload Privacy Audit, Multi-Company Tax-ID Switcher, Duplicate-Claim Blocker, DP Budget Matcher, Lossless A4 Imposition & Finance Excel Export.",
   "type": "module",
   "license": "MIT",
   "author": "xixihhhh",
@@ -65,14 +65,18 @@
     "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\""
   },
   "dependencies": {
-    "fflate": "^0.8.2"
+    "fflate": "^0.8.2",
+    "jsqr": "^1.4.0",
+    "pdfjs-dist": "^4.10.38"
   },
   "devDependencies": {
     "@types/node": "^22.15.3",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",
     "lucide-react": "^0.475.0",
+    "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "tsup": "^8.5.0",

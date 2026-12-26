@@ -46,7 +46,9 @@ import {
   type LedgerEntry,
 } from '@engine/types';
 import { centsToChineseUppercase, centsToYuan, formatCNY, yuanToCents } from '@engine/money';
-import { parseDocumentBytes } from '@engine/parsers';
+import { parseDocumentBytesAsync } from '@engine/parsers';
+import { isSupportedImageFile, scanInvoiceQrFromImageFile } from '@engine/qr-image';
+import { summarizePrivacyAudit, type PrivacyResourceEntry } from '@engine/privacy-audit';
 import { pairItineraries } from '@engine/pairing';
 import {
   auditBatch,
@@ -77,7 +79,8 @@ import { QrImportModal } from './components/QrImportModal';
 import { BackupRestoreModal } from './components/BackupRestoreModal';
 import { InstallGuideModal } from './components/InstallGuideModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
-import { STRINGS, type Lang } from './i18n';
+import { PrivacyAuditPopover } from './components/PrivacyAuditPopover';
+import { detectInitialLang, STRINGS, type Lang } from './i18n';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -149,12 +152,7 @@ export default function App() {
   const initial = useMemo(() => initState(), []);
   const urlParams = useMemo(() => new URLSearchParams(window.location.search), []);
 
-  const [lang, setLang] = useState<Lang>(() => {
-    const q = urlParams.get('lang');
-    if (q === 'en' || q === 'zh') return q;
-    const saved = localStorage.getItem(STORAGE_KEYS.lang);
-    return saved === 'en' ? 'en' : 'zh';
-  });
+  const [lang, setLang] = useState<Lang>(() => detectInitialLang());
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const q = urlParams.get('theme');
     if (q === 'dark' || q === 'light') return q;
@@ -211,6 +209,11 @@ export default function App() {
 
   // Modals, Popovers & Toast
   const [editingRecord, setEditingRecord] = useState<InvoiceRecord | null | 'new'>(null);
+  const [showPrivacyPopover, setShowPrivacyPopover] = useState(false);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
+  const [perfEntries, setPerfEntries] = useState<PrivacyResourceEntry[]>([]);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
@@ -221,9 +224,22 @@ export default function App() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
+  const privacyMenuRef = useRef<HTMLDivElement>(null);
   const toastTimer = useRef<number | null>(null);
 
   const t = STRINGS[lang];
+
+  const toggleLang = useCallback(() => {
+    setLang((prev) => {
+      const next: Lang = prev === 'zh' ? 'en' : 'zh';
+      try {
+        localStorage.setItem(STORAGE_KEYS.lang, next);
+      } catch {
+        // ignore storage restrictions
+      }
+      return next;
+    });
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -239,8 +255,73 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-    localStorage.setItem(STORAGE_KEYS.lang, lang);
   }, [lang]);
+
+  // Live Zero-Upload Privacy Audit backed by PerformanceObserver
+  useEffect(() => {
+    const mapEntry = (raw: PerformanceEntry): PrivacyResourceEntry => {
+      const res = raw as PerformanceResourceTiming;
+      return {
+        name: res.name,
+        initiatorType: res.initiatorType,
+        transferSize: res.transferSize,
+        encodedBodySize: res.encodedBodySize,
+      };
+    };
+
+    const existing =
+      typeof performance !== 'undefined' && typeof performance.getEntriesByType === 'function'
+        ? performance.getEntriesByType('resource').map(mapEntry)
+        : [];
+    setPerfEntries(existing);
+
+    let observer: PerformanceObserver | null = null;
+    if (typeof PerformanceObserver !== 'undefined') {
+      try {
+        observer = new PerformanceObserver((list) => {
+          const added = list.getEntries().map(mapEntry);
+          if (added.length > 0) {
+            setPerfEntries((prev) => [...prev, ...added]);
+          }
+        });
+        observer.observe({ entryTypes: ['resource'] });
+      } catch {
+        observer = null;
+      }
+    }
+
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  // Close privacy popover on outside click
+  useEffect(() => {
+    if (!showPrivacyPopover) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (privacyMenuRef.current && !privacyMenuRef.current.contains(e.target as Node)) {
+        setShowPrivacyPopover(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [showPrivacyPopover]);
+
+  const privacyAudit = useMemo(
+    () =>
+      summarizePrivacyAudit(
+        perfEntries,
+        typeof window !== 'undefined' ? window.location.origin : '',
+      ),
+    [perfEntries],
+  );
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.records, JSON.stringify(records));
@@ -458,7 +539,7 @@ export default function App() {
     const json = serializeBackup({
       ledger: historyLedger,
       profileStore,
-      appVersion: '0.2.0',
+      appVersion: '0.3.0',
     });
     downloadBlob(
       new TextEncoder().encode(json),
@@ -520,12 +601,26 @@ export default function App() {
 
       const parsed: InvoiceRecord[] = [];
       const failed: string[] = [];
+      let qrImageCount = 0;
 
       for (const file of files) {
         try {
-          const buf = await file.arrayBuffer();
-          const { record } = parseDocumentBytes(new Uint8Array(buf), file.name);
-          parsed.push(record);
+          if (isSupportedImageFile(file.name, file.type)) {
+            const qrRes = await scanInvoiceQrFromImageFile(file, file.name, {
+              buyerName: companyProfile.companyName,
+              buyerTaxId: companyProfile.taxId,
+            });
+            if (qrRes.ok && qrRes.record) {
+              parsed.push(qrRes.record);
+              qrImageCount += 1;
+            } else {
+              failed.push(file.name);
+            }
+          } else {
+            const buf = await file.arrayBuffer();
+            const { record } = await parseDocumentBytesAsync(new Uint8Array(buf), file.name);
+            parsed.push(record);
+          }
         } catch {
           failed.push(file.name);
         }
@@ -533,7 +628,7 @@ export default function App() {
 
       if (parsed.length > 0) {
         setRecords((prev) => {
-          const next = [...prev, ...parsed];
+          const next = [...parsed, ...prev];
           const nextPairing = pairItineraries(next);
           const nextAudit = auditBatch(next, {
             companyProfile,
@@ -548,16 +643,23 @@ export default function App() {
               : r,
           );
         });
+        setAppliedRank(null);
+        const qrNote =
+          qrImageCount > 0
+            ? lang === 'zh'
+              ? `（含 ${qrImageCount} 张截图二维码识别）`
+              : ` (${qrImageCount} from QR image)`
+            : '';
         showToast(
-          `${t.importedToast} ${parsed.length} ${t.filesUnit}${
-            failed.length > 0 ? ` (${failed.length} skipped)` : ''
+          `${t.importedToast} ${parsed.length} ${t.filesUnit}${qrNote}${
+            failed.length > 0 ? ` · ${failed.length} skipped` : ''
           }`,
         );
       } else if (failed.length > 0) {
         showToast(
           lang === 'zh'
-            ? `无法解析文件：${failed.join(', ')}（请上传 .xml / .ofd / .pdf）`
-            : `Could not parse: ${failed.join(', ')} (expected .xml / .ofd / .pdf)`,
+            ? `未能识别文件：${failed.join(', ')}（支持 .xml / .ofd / .pdf 或清晰的发票二维码截图 PNG/JPG/WebP）`
+            : `Could not parse: ${failed.join(', ')} (expected .xml / .ofd / .pdf or clear invoice QR PNG/JPG/WebP)`,
         );
       }
     },
@@ -696,6 +798,7 @@ export default function App() {
 
       if (e.key === 'Escape') {
         setEditingRecord(null);
+        setShowPrivacyPopover(false);
         setShowProfileMenu(false);
         setShowProfileModal(false);
         setShowQrModal(false);
@@ -731,12 +834,12 @@ export default function App() {
       } else if (e.key.toLowerCase() === 't') {
         setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
       } else if (e.key.toLowerCase() === 'l') {
-        setLang((prev) => (prev === 'zh' ? 'en' : 'zh'));
+        toggleLang();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [dpResult.solutions, handleApplyCombo, handleExportPdf, handleExportXlsx, handleLoadDemo]);
+  }, [dpResult.solutions, handleApplyCombo, handleExportPdf, handleExportXlsx, handleLoadDemo, toggleLang]);
 
   // Budget progress metrics
   const quotaPct = capCents > 0 ? Math.min(130, (auditReport.selectedTotalCents / capCents) * 100) : 0;
@@ -802,7 +905,7 @@ export default function App() {
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".xml,.ofd,.pdf"
+        accept=".xml,.ofd,.pdf,image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
         style={{ display: 'none' }}
         onChange={(e) => {
           if (e.target.files) void handleImportFiles(e.target.files);
@@ -818,12 +921,34 @@ export default function App() {
           <LogoMark size={26} />
           <div className="fd-brand-title">
             <span className="fd-brand-name">{t.brandName}</span>
-            <span className="fd-brand-sub">{t.brandSub}</span>
+            <span className="fd-brand-sub fd-hide-mobile">{t.brandSub}</span>
           </div>
-          <span className="fd-offline-pill">
-            <span className="fd-offline-dot" />
-            {t.offlinePill}
-          </span>
+          <div className="fd-privacy-wrap" ref={privacyMenuRef}>
+            <button
+              type="button"
+              className={`fd-offline-pill ${showPrivacyPopover ? 'active' : ''}`}
+              data-testid="privacy-audit-btn"
+              aria-expanded={showPrivacyPopover}
+              aria-haspopup="dialog"
+              onClick={() => {
+                setShowProfileMenu(false);
+                setShowPrivacyPopover((v) => !v);
+              }}
+            >
+              <span className="fd-offline-dot" />
+              <span className="fd-offline-pill-full">{t.offlinePill}</span>
+              <span className="fd-offline-pill-compact">{t.offlinePillCompact}</span>
+            </button>
+            {showPrivacyPopover && (
+              <PrivacyAuditPopover
+                lang={lang}
+                audit={privacyAudit}
+                swReady={swReady}
+                isOnline={isOnline}
+                onClose={() => setShowPrivacyPopover(false)}
+              />
+            )}
+          </div>
         </div>
 
         <nav className="fd-nav" aria-label="Workspace Tabs">
@@ -936,7 +1061,7 @@ export default function App() {
             )}
           </div>
 
-          <button type="button" className="fd-btn" onClick={handleLoadDemo}>
+          <button type="button" className="fd-btn fd-hide-mobile" onClick={handleLoadDemo}>
             <Sparkles size={13} />
             {t.loadDemo}
           </button>
@@ -946,12 +1071,12 @@ export default function App() {
             onClick={() => fileInputRef.current?.click()}
           >
             <Upload size={13} />
-            {t.importFiles}
+            <span className="fd-import-label">{t.importFiles}</span>
           </button>
           {!isStandalonePwa && (
             <button
               type="button"
-              className="fd-btn"
+              className="fd-btn fd-hide-mobile"
               data-testid="install-pwa-btn"
               onClick={() => void handleInstallOfflineClick()}
               title={t.installGuideTitle}
@@ -962,7 +1087,7 @@ export default function App() {
           )}
           <button
             type="button"
-            className="fd-btn fd-btn-icon"
+            className="fd-btn fd-btn-icon fd-hide-mobile"
             onClick={() => setShowShortcutsModal(true)}
             title={t.shortcuts}
             aria-label={t.shortcuts}
@@ -980,10 +1105,11 @@ export default function App() {
           </button>
           <button
             type="button"
-            className="fd-btn fd-btn-sm"
-            onClick={() => setLang((prev) => (prev === 'zh' ? 'en' : 'zh'))}
+            className="fd-btn fd-btn-sm fd-lang-btn"
+            data-testid="lang-toggle-btn"
+            onClick={toggleLang}
           >
-            <Languages size={13} />
+            <Languages size={13} className="fd-hide-mobile" />
             {lang === 'zh' ? 'EN' : '中文'}
           </button>
         </div>
@@ -1190,8 +1316,8 @@ export default function App() {
                     <Upload size={13.5} />
                     {t.dropHint}
                   </span>
-                  <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-                    XML · OFD (GB/T 33190) · PDF
+                  <span className="mono fd-dropzone-formats" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                    XML · OFD · PDF · PNG/JPG/WebP QR
                   </span>
                 </div>
 
@@ -2328,11 +2454,10 @@ export default function App() {
             </div>
 
             <div className="fd-toolbar">
-              <div className="fd-search-box">
+              <div className="fd-search-box fd-search-box-wide">
                 <Search size={13} />
                 <input
-                  className="fd-input fd-search-input"
-                  style={{ width: 320 }}
+                  className="fd-input fd-search-input fd-search-input-wide"
                   placeholder={t.historySearch}
                   value={historySearch}
                   onChange={(e) => setHistorySearch(e.target.value)}
@@ -2404,6 +2529,61 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {/* Mobile Fixed Bottom Navigation Bar (390px 1-hand access) */}
+      <nav
+        className="fd-mobile-bottom-nav"
+        aria-label="Mobile Navigation"
+        data-testid="mobile-bottom-nav"
+      >
+        <button
+          type="button"
+          className={`fd-mobile-nav-btn ${activeTab === 'ledger' ? 'active' : ''}`}
+          onClick={() => setActiveTab('ledger')}
+        >
+          <span className="fd-mobile-nav-icon-wrap">
+            <FileText size={17} />
+            {auditReport.blockerCount > 0 ? (
+              <span className="fd-mobile-nav-badge danger mono">{auditReport.blockerCount}</span>
+            ) : (
+              <span className="fd-mobile-nav-badge mono">{records.length}</span>
+            )}
+          </span>
+          <span>{t.mobileTabLedger}</span>
+        </button>
+        <button
+          type="button"
+          className={`fd-mobile-nav-btn ${activeTab === 'matcher' ? 'active' : ''}`}
+          onClick={() => setActiveTab('matcher')}
+        >
+          <span className="fd-mobile-nav-icon-wrap">
+            <Calculator size={17} />
+          </span>
+          <span>{t.mobileTabMatcher}</span>
+        </button>
+        <button
+          type="button"
+          className={`fd-mobile-nav-btn ${activeTab === 'imposition' ? 'active' : ''}`}
+          onClick={() => setActiveTab('imposition')}
+        >
+          <span className="fd-mobile-nav-icon-wrap">
+            <Layers size={17} />
+            <span className="fd-mobile-nav-badge mono">{impositionPlan.sheets.length}</span>
+          </span>
+          <span>{t.mobileTabImposition}</span>
+        </button>
+        <button
+          type="button"
+          className={`fd-mobile-nav-btn ${activeTab === 'history' ? 'active' : ''}`}
+          onClick={() => setActiveTab('history')}
+        >
+          <span className="fd-mobile-nav-icon-wrap">
+            <History size={17} />
+            <span className="fd-mobile-nav-badge mono">{historyLedger.length}</span>
+          </span>
+          <span>{t.mobileTabHistory}</span>
+        </button>
+      </nav>
 
       {/* Modals */}
       {editingRecord !== null && (

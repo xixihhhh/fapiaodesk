@@ -6,7 +6,7 @@
     <title>FapiaoDesk 报销台 — 100% 本地离线数电票查重、多抬头切换、DP 凑额与 A4 拼版工作台</title>
     <meta
       name="description"
-      content="100% 本地离线数电票 (XML / OFD / PDF / 二维码快录) 与行程单报销工作台：20位票号跨月防重、多公司抬头税号一键切换、动态规划精确凑额、滴滴行程自动配对、A4 无损双联/四联拼版打印与财务 Excel 导出。"
+      content="100% 本地离线数电票 (XML / OFD / PDF / 发票截图二维码) 与行程单报销工作台：pdfjs-dist 中文 PDF 解析、微信发票截图二维码本地扫描、实时零上传隐私审计、20位票号跨月防重、多公司抬头切换、DP 凑额与 A4 拼版打印。"
     />
     <meta name="theme-color" content="#0C0C0E" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -51,7 +51,7 @@
         "@type": "SoftwareApplication",
         "name": "FapiaoDesk (报销台)",
         "alternateName": "报销台",
-        "softwareVersion": "0.2.0",
+        "softwareVersion": "0.3.0",
         "applicationCategory": "FinanceApplication",
         "operatingSystem": "Web (Offline PWA), macOS, Windows, Linux",
         "url": "https://xixihhhh.github.io/fapiaodesk/",
@@ -67,13 +67,15 @@
         },
         "description": "100% local-first offline Chinese digital invoice (数电票 XML / OFD / PDF / QR) and ride-hailing itinerary reimbursement workbench with cross-month 20-digit duplicate blocking, multi-company tax-ID profile switcher, exact integer-cent DP budget matcher, lossless A4 imposition, and Finance Excel export.",
         "featureList": [
-          "100% Offline Installable PWA with Zero Cloud Uploads",
+          "100% Offline Installable PWA with Live PerformanceObserver Zero-Upload Privacy Audit",
+          "Real CJK PDF Extraction (pdfjs-dist + Local Bundled Worker & GB CMaps) for Tax-Bureau PDFs & DiDi/12306 Itineraries",
+          "Direct Invoice Screenshot & Paper Photo QR-Code Scanner (BarcodeDetector + Pure-JS jsQR)",
           "Chinese Digital Invoice XML, GB/T 33190 OFD, PDF & QR-String Parsing",
           "Multi-Company Buyer Tax-ID Profile Switcher",
           "Cross-Month 20-Digit Duplicate-Claim Blocker with JSON Backup & Restore",
           "Sub-2ms Exact Integer-Cent Dynamic Programming Budget Matcher",
-          "DiDi & Amap Ride-Hailing Itinerary Auto-Pairing",
-          "Lossless A4 2-Up / 4-Up Imposition PDF & 3-Sheet Finance Excel Export"
+          "Lossless A4 2-Up / 4-Up Imposition PDF & 3-Sheet Finance Excel Export",
+          "390px Mobile Responsive Bottom-Tab Navigation"
         ]
       }
     </script>

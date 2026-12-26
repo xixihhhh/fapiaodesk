@@ -59,7 +59,7 @@ export function serializeBackup(params: SerializeBackupParams): string {
   const payload: FapiaoDeskBackup = {
     schema: BACKUP_SCHEMA,
     version: BACKUP_VERSION,
-    appVersion: params.appVersion ?? '0.2.0',
+    appVersion: params.appVersion ?? '0.3.0',
     exportedAt: params.exportedAt ?? new Date().toISOString(),
     ledger: params.ledger.map((e) => ({ ...e })),
     profiles: params.profileStore.profiles.map((p) => ({ ...p })),
@@ -310,7 +310,7 @@ export function validateAndParseBackup(rawText: string): BackupParseResult {
       backup: {
         schema: BACKUP_SCHEMA,
         version: BACKUP_VERSION,
-        appVersion: typeof obj['appVersion'] === 'string' ? obj['appVersion'] : '0.2.0',
+        appVersion: typeof obj['appVersion'] === 'string' ? obj['appVersion'] : '0.3.0',
         exportedAt:
           typeof obj['exportedAt'] === 'string' ? obj['exportedAt'] : new Date().toISOString(),
         ledger,

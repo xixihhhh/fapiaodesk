@@ -190,7 +190,7 @@ function toUtf16BeHex(text: string): string {
  * Build a real FlateDecode PDF containing UTF-16BE CJK text lines that our parser extracts directly!
  */
 export function buildRealTextPdf(lines: string[]): Uint8Array {
-  const ops: string[] = ['BT', '/F3 10 Tf', '40 790 Td', '16 TL'];
+  const ops: string[] = ['BT', '/F3 7.5 Tf', '20 800 Td', '13 TL'];
   for (const line of lines) {
     ops.push(`<FEFF${toUtf16BeHex(line)}> Tj T*`);
   }

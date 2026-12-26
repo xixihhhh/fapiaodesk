@@ -809,7 +809,7 @@ export function parsePdfText(text: string, fileName = 'document.pdf'): ParseResu
 
   // Standard PDF Invoice extraction
   const invoiceNumber = extractInvoiceNumberFromText(normalizedText) ?? '';
-  const codeMatch = /发票代码[：:\s]*(\d{10,12})/.exec(normalizedText);
+  const codeMatch = /发\s*票\s*代\s*码[：:\s]*(\d{10,12})/.exec(normalizedText);
   const invoiceCode = codeMatch?.[1];
   const rawDate = extractDateFromText(normalizedText);
   const issueDate = normalizeDate(rawDate);
@@ -828,14 +828,24 @@ export function parsePdfText(text: string, fileName = 'document.pdf'): ParseResu
     taxIds[1] ??
     '';
 
+  const genericNames = extractAllPartyNamesFromText(normalizedText);
   const buyerName =
-    extractLabeledField(normalizedText, ['购买方名称', '购方名称']) ?? '';
+    extractLabeledField(normalizedText, ['购买方名称', '购方名称']) ??
+    genericNames[0] ??
+    '';
   const sellerName =
-    extractLabeledField(normalizedText, ['销售方名称', '销方名称']) ?? 'PDF 电子发票销售方';
+    extractLabeledField(normalizedText, ['销售方名称', '销方名称']) ??
+    genericNames[1] ??
+    'PDF 电子发票销售方';
 
-  const withoutTaxStr = extractLabeledMoney(normalizedText, ['合计金额', '不含税金额']);
-  const taxStr = extractLabeledMoney(normalizedText, ['合计税额', '税额']);
-  const totalStr = extractLabeledMoney(normalizedText, ['价税合计（小写）', '价税合计\\(小写\\)', '价税合计', '小写']);
+  const withoutTaxStr = extractLabeledMoney(normalizedText, ['合\\s*计\\s*金\\s*额', '不含税金额']);
+  const taxStr = extractLabeledMoney(normalizedText, ['合\\s*计\\s*税\\s*额', '税\\s*额']);
+  const totalStr = extractLabeledMoney(normalizedText, [
+    '价\\s*税\\s*合\\s*计\\s*[（(]\\s*小\\s*写\\s*[）)]',
+    '[（(]\\s*小\\s*写\\s*[）)]',
+    '价\\s*税\\s*合\\s*计',
+    '小\\s*写',
+  ]);
 
   let amountWithoutTaxCents = withoutTaxStr !== null ? withoutTaxStr : 0;
   let taxAmountCents = taxStr !== null ? taxStr : 0;
@@ -1015,31 +1025,64 @@ function parseItineraryText(text: string, fileName: string, warnings: string[]):
 }
 
 function extractInvoiceNumberFromText(text: string): string | undefined {
-  // Prefer explicit labeled 20-digit 数电票号
-  const labeled20 = /发票号码[：:\s]*(\d{20})/.exec(text);
+  // Prefer explicit labeled 20-digit 数电票号 (tolerant of CJK label letter-spacing)
+  const labeled20 = /发\s*票\s*号\s*码[：:\s]*(\d{20})/.exec(text);
   if (labeled20) return labeled20[1];
   // Any standalone 20-digit 数电票号 (typically starts with 2 digits year e.g. 23/24/25/26)
   const bare20 = /\b(2[0-9]\d{18})\b/.exec(text);
   if (bare20) return bare20[1];
   // Legacy 8-digit invoice number
-  const labeled8 = /发票号码[：:\s]*(\d{8})/.exec(text);
+  const labeled8 = /发\s*票\s*号\s*码[：:\s]*(\d{8})/.exec(text);
   if (labeled8) return labeled8[1];
   return undefined;
 }
 
 function extractDateFromText(text: string): string | undefined {
-  const labeled = /(?:开票日期|申请日期|乘车日期)[：:\s]*(\d{4}[年\-/.]\d{1,2}[月\-/.]\d{1,2}日?)/.exec(text);
-  if (labeled) return labeled[1];
-  const anyDate = /(\d{4}[年\-/.]\d{1,2}[月\-/.]\d{1,2}日?)/.exec(text);
-  return anyDate?.[1];
+  const labeled =
+    /(?:开\s*票\s*日\s*期|申\s*请\s*日\s*期|乘\s*车\s*日\s*期)[：:\s]*(\d{4}\s*[年\-/.]\s*\d{1,2}\s*[月\-/.]\s*\d{1,2}\s*日?)/.exec(
+      text,
+    );
+  if (labeled) return labeled[1]?.replace(/\s+/g, '');
+  const anyDate = /(\d{4}\s*[年\-/.]\s*\d{1,2}\s*[月\-/.]\s*\d{1,2}\s*日?)/.exec(text);
+  return anyDate?.[1]?.replace(/\s+/g, '');
+}
+
+/**
+ * Extract buyer & seller names from standard two-column STA 数电票 PDFs where both
+ * columns share the label "名 称：" on the same horizontal reading line.
+ */
+function extractAllPartyNamesFromText(text: string): string[] {
+  const names: string[] = [];
+  const regex = /(?:^|[\s|｜])名\s*称[：:\s]+([^\n|｜]{2,64}?)(?=\s{2,}|\s+名\s*称[：:]|$)/gm;
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(text)) !== null) {
+    const val = (m[1] ?? '').trim();
+    if (val && !/^(?:项目|货物|应税)/.test(val) && !names.includes(val)) {
+      names.push(val);
+    }
+  }
+  return names;
 }
 
 function extractTaxIdsFromText(text: string): string[] {
-  // Chinese Unified Social Credit Code (18 chars, e.g. 91110108MA01...) or 15-20 char taxpayer ID
-  const matches = text.match(/\b9[1239][0-9A-HJ-NPQRTUWXY]{16}\b/g) ?? [];
   const unique: string[] = [];
-  for (const m of matches) {
-    if (!unique.includes(m)) unique.push(m);
+  const push = (id: string) => {
+    const norm = id.toUpperCase();
+    if (norm && !unique.includes(norm)) unique.push(norm);
+  };
+
+  // First prefer explicitly labeled tax IDs in left-to-right reading order (buyer then seller)
+  const labeledRegex =
+    /(?:统一社会信用代码\s*[/／]?\s*纳税人识别号|统一社会信用代码|纳税人识别号|税号)[：:\s]*([0-9A-Za-z]{15,20})/g;
+  let m: RegExpExecArray | null;
+  while ((m = labeledRegex.exec(text)) !== null) {
+    if (m[1]) push(m[1]);
+  }
+
+  // Fallback: standalone 18-char Unified Social Credit Codes (91/92/93/99...)
+  const bareMatches = text.match(/\b9[1239][0-9A-Z]{16}\b/g) ?? [];
+  for (const id of bareMatches) {
+    push(id);
   }
   return unique;
 }
@@ -1120,6 +1163,59 @@ export function parseDocumentBytes(bytes: Uint8Array, fileName: string): ParseRe
   }
   if (isPdf || lower.endsWith('.pdf')) {
     return parsePdfDocument(bytes, fileName);
+  }
+
+  const text = decodeTextSmart(bytes);
+  if (lower.endsWith('.xml') || text.trimStart().startsWith('<')) {
+    return parseInvoiceXml(text, fileName);
+  }
+
+  throw new Error(`Unsupported invoice format for "${fileName}". Expected .xml, .ofd, or .pdf.`);
+}
+
+/**
+ * Async PDF parser backed by real `pdfjs-dist` CJK positioned text extraction
+ * (falling back gracefully to the lightweight FlateDecode/ToUnicode extractor).
+ */
+export async function parsePdfDocumentAsync(
+  bytes: Uint8Array,
+  fileName = 'document.pdf',
+): Promise<ParseResult> {
+  const { extractPdfTextWithPdfJs } = await import('./pdf-text.js');
+  const extracted = await extractPdfTextWithPdfJs(bytes);
+  return parsePdfText(extracted.text, fileName);
+}
+
+/**
+ * Async auto-detect parser that uses real `pdfjs-dist` for PDFs (including compressed
+ * CIDFont Chinese tax-bureau invoices & DiDi/12306 itineraries) and synchronous parsers
+ * for XML & OFD.
+ */
+export async function parseDocumentBytesAsync(
+  bytes: Uint8Array,
+  fileName: string,
+): Promise<ParseResult> {
+  const lower = fileName.toLowerCase();
+
+  const isZip =
+    bytes.length >= 4 &&
+    bytes[0] === 0x50 &&
+    bytes[1] === 0x4b &&
+    bytes[2] === 0x03 &&
+    bytes[3] === 0x04;
+  const isPdf =
+    bytes.length >= 5 &&
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46 &&
+    bytes[4] === 0x2d;
+
+  if (isZip || lower.endsWith('.ofd')) {
+    return parseInvoiceOfd(bytes, fileName);
+  }
+  if (isPdf || lower.endsWith('.pdf')) {
+    return parsePdfDocumentAsync(bytes, fileName);
   }
 
   const text = decodeTextSmart(bytes);

@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="docs/assets/demo.gif" alt="FapiaoDesk v0.2.0 Live Demo — Cross-Month Duplicate Blocker, Multi-Company Tax-ID Switcher, QR Quick-Import, Exact DP Budget Matcher & A4 Imposition" width="100%" />
+<img src="docs/assets/demo.gif" alt="FapiaoDesk v0.3.0 Live Demo — Real CJK PDF Extraction, Invoice Screenshot QR Scanner, Live Zero-Upload Privacy Audit, Cross-Month Duplicate Blocker, DP Budget Matcher & A4 Imposition" width="100%" />
 
 # FapiaoDesk (报销台)
 
-**100% Local-First Offline Chinese Digital Invoice (`数电票` XML / OFD / PDF / QR) & Ride-Hailing Itinerary Reimbursement Workbench**
+**100% Local-First Offline Chinese Digital Invoice (`数电票` XML / OFD / PDF / Screenshot QR) & Ride-Hailing Itinerary Reimbursement Workbench**
 
-*Installable Offline PWA · Multi-Company Tax-ID Switcher · Invoice QR Quick-Importer · Cross-Month 20-Digit Duplicate-Claim Blocker · Exact Integer-Cent DP Budget Matcher · Lossless A4 Imposition & Finance Excel Export*
+*Real CJK PDF Extraction (`pdfjs-dist`) · Direct Invoice Screenshot QR Scanner (`jsqr`) · Live Zero-Upload Privacy Audit · 390px Mobile Bottom-Tab UX · Multi-Company Tax-ID Switcher · Cross-Month 20-Digit Duplicate Blocker · Exact DP Budget Matcher · Lossless A4 Imposition & Finance Excel Export*
 
 **Free, Zero-Upload, MIT-Licensed Alternative to WPS 发票助手 / 扫描全能王**
 
@@ -15,7 +15,7 @@
 [![Release](https://img.shields.io/github/v/release/xixihhhh/fapiaodesk?style=flat-square&color=C81E1E)](https://github.com/xixihhhh/fapiaodesk/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0C0C0E?style=flat-square)](LICENSE)
 
-[**简体中文文档 (Chinese)**](README.zh-CN.md) · [**Launch Offline PWA Studio →**](https://xixihhhh.github.io/fapiaodesk/) · [**CLI Quick Start**](#-cli-usage-npx-fapiaodesk)
+[**简体中文文档 (Chinese)**](README.zh-CN.md) · [**Launch Offline PWA Studio →**](https://xixihhhh.github.io/fapiaodesk/) · [**CLI Quick Start**](#-cli-usage-zero-404-npx)
 
 </div>
 
@@ -23,39 +23,43 @@
 
 ## Why FapiaoDesk?
 
-Monthly expense reimbursement in China means wrestling with dozens of **数电票** (`XML`, `OFD`, `PDF`, and scanned **QR strings**) plus **DiDi / Amap / 12306** itineraries — where commercial tools like WPS 发票助手 or CamScanner lock basic features behind subscriptions **and upload sensitive corporate tax IDs, travel routes, and expense logs to cloud servers**.
+Monthly expense reimbursement in China means wrestling with dozens of **数电票** (`XML`, `OFD`, compressed CIDFont `PDF`, and WeChat **invoice screenshots / QR photos**) plus **DiDi / Amap / 12306** itineraries — where commercial tools like WPS 发票助手 or CamScanner lock basic features behind subscriptions **and upload sensitive corporate tax IDs, travel routes, and expense logs to cloud servers**.
 
-**FapiaoDesk v0.2.0** runs **100% locally** as an **Installable Offline Desktop PWA** or **Node.js CLI** with **zero network uploads** and **zero floating-point rounding drift**:
+**FapiaoDesk v0.3.0** runs **100% locally** as an **Installable Offline PWA (Desktop & Mobile)** or **Node.js CLI** with **zero network uploads** and **zero floating-point rounding drift**:
 
-| Capability | FapiaoDesk v0.2.0 (Free · MIT) | Commercial Invoice Apps |
+| Capability | FapiaoDesk v0.3.0 (Free · MIT) | Commercial Invoice Apps |
 | :--- | :--- | :--- |
-| **Privacy & Offline PWA** | **100% Local Offline PWA** (Cache-first Service Worker, zero upload) | Cloud OCR / server storage |
-| **数电票 XML + OFD (`GB/T 33190`) + PDF + QR** | Pure-TS deterministic parsers + barcode scanner QR quick-importer | Often paid / OFD paywalled |
+| **Live Zero-Upload Privacy Audit** | Clickable `100% Offline` badge backed by `PerformanceObserver` (`0 B` uploaded) | Cloud OCR / server storage |
+| **Real CJK PDF (`pdfjs-dist`) + XML + OFD** | Bundled local worker + Chinese GB CMaps (0 CDN) + STA XML & GB/T 33190 OFD | Often paid / OFD paywalled |
+| **Direct Invoice Screenshot QR Scanner** | Drop PNG/JPG/WebP WeChat invoice screenshot → local `BarcodeDetector` + `jsqr` | Cloud QR / OCR upload |
+| **Auto Browser Language & 390px Mobile UX** | `?lang` → `localStorage` → `navigator.language` + 1-hand bottom-tab mobile nav | Desktop-only or paywalled app |
 | **Multi-Company Tax-ID Switcher** | Save multiple corporate entities & 1-click switch with instant re-audit | Single entity / manual edits |
 | **Cross-Month 20-Digit Duplicate Blocker** | Local ledger cites exact past batch & date + v2 JSON Backup/Restore | Limited or subscription |
 | **Exact Budget Matcher (凑额器)** | `<2ms` Integer-Cent DP / Meet-in-the-Middle Top-3 optimal combos | Manual calculator trial-and-error |
 | **DiDi / Amap Itinerary Auto-Pairing** | Auto-binds by exact cent + keeps adjacent on same A4 sheet | Manual PDF merging |
 | **Lossless A4 2-Up / 4-Up Imposition** | 15mm binding margin, cut lines, zero red-seal clipping | Clipped red seals / watermarked |
 | **Finance Excel (`.xlsx`) & CSV Export** | 3-sheet `.xlsx` with `=SUM`/`=SUMIF` + text-safe 20-digit `#` | Scientific notation `2.51E+19` bugs |
-| **Automation CLI (`npx fapiaodesk`)** | Full pipeline (`scan`, `qr`, `match`, `export`, `ledger`) | None |
+| **Zero-404 Automation CLI** | Run directly from GitHub Release tarball (`scan`, `qr`, `match`, `export`, `ledger`) | None |
 
 ---
 
-## What's New in v0.2.0
+## What's New in v0.3.0
 
-- **True Offline Installable Desktop PWA**: Bespoke icons (`192x192` / `512x512`), `manifest.webmanifest`, versioned cache-first Service Worker (`sw.js`), and a 1-click **Install Offline App** header button — works completely disconnected from the internet.
-- **Multi-Company Buyer Tax-ID Profile Switcher**: Save, add, edit, delete, and 1-click switch between HQ, subsidiary, or client company tax IDs (`18-char Unified Social Credit Code` + optional default budget cap). Switching entities immediately re-runs buyer compliance audits across all loaded invoices.
-- **Chinese Invoice QR-String / Quick-Scan Importer**: Paste one or dozens of official Chinese VAT / 数电票 QR strings (`01,32,,<20-digit>,<amount>,<YYYYMMDD>,,<crc>` or legacy 10/12-digit code + 8-digit number) from any barcode scanner or WeChat scan, with strict Gregorian date validation, 4-hex CRC validation, optional inline metadata (`| 销方=... | 税率=6%`), and full CLI `fapiaodesk qr` support.
-- **Claim History & Profiles JSON Backup / Restore**: Export a versioned `fapiaodesk-backup` v2 JSON snapshot (claim ledger + all saved company profiles) and restore on any device with strict schema validation and **Duplicate-Safe Merge** or **Full Replace** modes (backward-compatible with v0.1 ledger exports).
+- **Real CJK PDF Extraction (`pdfjs-dist` with Local Bundled Worker & GB CMaps)**: Parses real compressed CIDFont Chinese tax-bureau PDFs and DiDi/12306 itineraries in both Browser and Node CLI by extracting positioned text items (`str`, `transform`), clustering by Y-coordinate into clean reading lines, and bundling the worker + GB CMaps locally into `docs/` & `sw.js` with **zero external CDN**.
+- **Direct Invoice Screenshot / Photo QR-Code Scanner (`jsqr` + `BarcodeDetector`)**: Drop WeChat invoice screenshots or photographed paper invoices (`PNG` / `JPEG` / `WebP`) straight into the dropzone (or QR modal). Decodes official Chinese VAT / 数电票 QR strings (`01,10,...` / `01,32,...`) locally in RAM — including automatic top-left Chinese invoice quadrant scanning — and runs duplicate & tax-ID audits automatically.
+- **Clickable Live Zero-Upload Privacy Audit Popover**: Clicking the top `100% Offline · Zero Upload` badge opens a crisp hairline popover backed by `PerformanceObserver`, showing live `Uploaded Bytes: 0 B · External Requests: 0` plus an Airplane Mode verification guide.
+- **Automatic Browser Language Detection**: Deterministic priority order `URL ?lang=zh|en` → `localStorage` → `navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'`.
+- **Real `390×844` Mobile Responsive UX**: Fixed 1-hand bottom navigation (`Ledger / Match / A4 Print / History`), responsive 2×2 KPI ribbon, and zero horizontal overflow on mobile screens.
+- **Zero-404 `npx` Release Tarball Commands**: Every CLI command runs straight from the published GitHub Release `.tgz` without requiring npm registry login.
 
 ---
 
 ## Live Offline PWA Studio
 
-Open [**https://xixihhhh.github.io/fapiaodesk/**](https://xixihhhh.github.io/fapiaodesk/) directly in any modern browser (or click **Install Offline App** to install locally) — no account, no server upload.
+Open [**https://xixihhhh.github.io/fapiaodesk/**](https://xixihhhh.github.io/fapiaodesk/) directly in any desktop or mobile browser (or click **Install Offline App** to install locally) — no account, no server upload.
 
 - **Built-in 1-Click December Demo Batch**: Auto-loaded on first visit, parsing **16 genuine binary/text files** in RAM — 12 数电票 (`XML` / `OFD` / `PDF`), 2 DiDi/Amap itineraries, 1 cross-month duplicate invoice (already claimed in November), and 1 wrong buyer tax-ID invoice.
-- **Bilingual 简体中文 (Default) / English UI** + **Warm Alabaster Paper / Archival Obsidian Dark Mode**.
+- **Auto-Detected Bilingual 简体中文 / English UI** + **Warm Alabaster Paper / Archival Obsidian Dark Mode**.
 
 ### Workbench: Cross-Month Duplicate Blocker, DP Budget Matcher & Live A4 Preview
 <img src="docs/assets/workbench-light.png" alt="FapiaoDesk Archival Alabaster Light Studio" width="100%" />
@@ -72,55 +76,54 @@ Open [**https://xixihhhh.github.io/fapiaodesk/**](https://xixihhhh.github.io/fap
 
 Zero LLM guesswork, zero `0.1 + 0.2 = 0.30000000000000004` bugs — every monetary figure is stored strictly as integer **cents (`分`)**:
 
-1. **Multi-Format Parsers (`src/engine/parsers.ts`, `src/engine/qr-parser.ts`)**
-   - **STA 数电票 XML**: Extracts 20-digit `InvoiceNumber`, `IssueTime`, `SellerInformation`, `BuyerInformation`, `IssuItemInformation`, `TotalAmWithoutTax`, `TotalTaxAm`, `TotalTax-includedAmount`, and classifies into 6 finance categories (`dining`, `transport`, `lodging`, `office`, `telecom`, `other`). Supports UTF-8 BOM, GB18030/GBK, CDATA, XML entities, and legacy ERP tags.
+1. **Multi-Format Parsers (`src/engine/parsers.ts`, `src/engine/pdf-text.ts`, `src/engine/qr-parser.ts`, `src/engine/qr-image.ts`)**
+   - **STA 数电票 XML**: Extracts 20-digit `InvoiceNumber`, `IssueTime`, `SellerInformation`, `BuyerInformation`, `IssuItemInformation`, `TotalAmWithoutTax`, `TotalTaxAm`, `TotalTax-includedAmount`, and classifies into 6 finance categories (`dining`, `transport`, `lodging`, `office`, `telecom`, `other`).
    - **GB/T 33190-2016 OFD**: Pure-JS ZIP extraction (`fflate`) reading embedded `Attachs/*.xml`, `OFD.xml`/`Document.xml` `<ofd:CustomData>`, and page `<ofd:TextCode>` fallbacks.
-   - **PDF Invoice & Itinerary Parser**: Decompresses `/FlateDecode` streams, decodes `ToUnicode` CMap (`beginbfchar`/`beginbfrange`) and UTF-16BE hex strings, and extracts structured routes & totals from **DiDi (滴滴出行)**, **Amap (高德打车)**, **Caocao**, and **12306** itineraries.
-   - **Chinese VAT / 数电票 QR Parser**: Validates `01,<type>,<code>,<number>,<amount>,<YYYYMMDD>,<checkCode>,<crc>` across 20-digit 数电票 and legacy 10/12+8 invoices, multi-line batch paste, leap-year calendar validation, exact cent tax breakdown, and 4-hex CRC checks.
-2. **Multi-Company Profiles & Backup (`src/engine/profiles.ts`, `src/engine/backup.ts`)**
-   - Full CRUD & 18-char Unified Social Credit Code validation for multiple corporate buyer entities with instant re-audit on switch.
-   - Versioned `fapiaodesk-backup` v2 serializer, strict validator, and duplicate-safe merge/replace restorer (backward-compatible with v1 ledgers).
+   - **Real CJK PDF Extractor (`pdfjs-dist`)**: Extracts positioned text runs (`str`, `transform`), clusters by Y-coordinate into clean multi-column reading lines using locally bundled worker & GB CMaps (zero CDN), with automatic fallback to pure-TS `/FlateDecode` + `ToUnicode` CMap decoding.
+   - **Invoice Screenshot / Photo QR Decoder (`jsqr` + `BarcodeDetector`)**: Scans PNG/JPEG/WebP invoice images in RAM (full frame + STA top-left QR quadrant + 2x downsampled photo pass) and parses official Chinese invoice QR payloads (`01,<type>,<code>,<number>,<amount>,<YYYYMMDD>,<checkCode>,<crc>`).
+2. **Live Privacy Audit, Multi-Company Profiles & Backup (`src/engine/privacy-audit.ts`, `src/engine/profiles.ts`, `src/engine/backup.ts`)**
+   - `PerformanceObserver`-backed resource classifier proving `Uploaded Bytes: 0 B · External Requests: 0`.
+   - Full CRUD & 18-char Unified Social Credit Code validation for multiple corporate buyer entities with instant re-audit on switch, plus versioned `fapiaodesk-backup` v2 JSON export & merge/replace restore.
 3. **Cross-Month Duplicate Blocker & Auditor (`src/engine/dedup.ts`)**
    - Keys every invoice by canonical 20-digit `EINV:<20-digit>` or legacy `LEGACY:<code>:<number>`.
-   - Detects: **In-Batch Duplicates**, **Cross-Month Ledger Duplicates** (citing exact past batch & claim date), **Buyer Tax ID Mismatch**, **Consecutive-Number Split Suspects**, **Orphaned Itineraries**, **Pre-Tax + Tax Math Mismatches**, **Negative Red-Ink Credit Notes**, and **Stale Invoice Dates**.
+   - Detects in-batch & cross-month duplicates, buyer tax-ID mismatches, consecutive-number split suspects, orphaned itineraries, pre-tax + VAT math mismatches, red-ink credit notes, and stale dates.
 4. **Dynamic Programming Budget Matcher (`src/engine/knapsack.ts`)**
    - Exact integer-cent **Meet-in-the-Middle** (`N ≤ 24`), **GCD-Compressed Exact DP** (`N ≤ 120`), and **Branch-and-Bound** solver returning the **Top-3 optimal invoice subsets** in `< 2ms`.
-5. **DiDi / Train Itinerary Auto-Pairing & Lossless A4 Imposition (`src/engine/pairing.ts`, `src/engine/imposition.ts`, `src/engine/export.ts`)**
+5. **DiDi / Train Itinerary Auto-Pairing, Lossless A4 Imposition & Excel Export (`src/engine/pairing.ts`, `src/engine/imposition.ts`, `src/engine/export.ts`)**
    - 1-to-1 optimal bipartite matching without double-counting totals; paired itineraries stay adjacent on the same A4 sheet.
-   - Shared millimeter geometry between the live SVG preview and the pure-TS **multi-page PDF 1.4 writer** (Type0 CJK CIDFont `STSong-Light` + `UniGB-UCS2-H`, vector vermilion oval seal, 15mm binding margin with 3 punch holes, dashed cut lines, and optional Page 1 Cover Sheet with PBOC Chinese Uppercase `人民币大写`).
-   - Pure-JS **3-sheet OOXML `.xlsx`** (`报销明细`, `分类汇总`, `行程与审计`) with live `=SUM`, `=COUNTIF`, and `=SUMIF` formulas, explicit string storage for 20-digit invoice numbers, plus UTF-8 BOM `.csv`.
+   - Shared millimeter geometry between the live SVG preview and pure-TS multi-page PDF 1.4 writer + 3-sheet OOXML `.xlsx` (`=SUM`, `=COUNTIF`, `=SUMIF`, text-safe 20-digit invoice numbers) + UTF-8 BOM `.csv`.
 
 ---
 
-## CLI Usage (`npx fapiaodesk`)
+## CLI Usage (Zero-404 `npx`)
 
-Requires **Node.js >= 20**.
+Requires **Node.js >= 20**. Run directly from the verified GitHub Release tarball (zero npm registry 404s):
 
 ```bash
-# Install globally or run directly via npx / local build
-npm install -g fapiaodesk
+# Run --help directly without installing anything globally
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk --help
 
 # 1. Generate the realistic 16-file December demo batch on disk
-fapiaodesk demo ./dec-invoices
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk demo ./dec-invoices
 
-# 2. Scan folder, verify company tax ID, block cross-month duplicates (exit code 2 on blockers in CI)
-fapiaodesk scan ./dec-invoices \
+# 2. Scan folder (XML/OFD/real CJK PDF/.qr), verify company tax ID, block duplicates (exit 2 on blockers)
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk scan ./dec-invoices \
   --ledger ./dec-invoices/seed-ledger.json \
   --buyer-tax-id 91110108MA01FAPIAO \
   --fail-on-blocker
 
 # 3. Quick-import official Chinese invoice QR strings (inline or from a .qr/.txt file)
-fapiaodesk qr "01,32,,25121100000097531024,248.00,20251220,,A7C4 | 销方=北京大董烤鸭店 | 税率=6%" \
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk qr "01,32,,25121100000097531024,248.00,20251220,,A7C4 | 销方=北京大董烤鸭店 | 税率=6%" \
   --buyer-tax-id 91110108MA01FAPIAO
 
 # 4. Run exact DP budget matcher for a ¥1,500.00 quota cap (shows Top-3 optimal combos)
-fapiaodesk match ./dec-invoices \
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk match ./dec-invoices \
   --ledger ./dec-invoices/seed-ledger.json \
   --buyer-tax-id 91110108MA01FAPIAO \
   --cap 1500
 
 # 5. Export 3-sheet Finance Excel (.xlsx), UTF-8 BOM CSV, and printable 2-Up A4 PDF
-fapiaodesk export ./dec-invoices \
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk export ./dec-invoices \
   --ledger ./dec-invoices/seed-ledger.json \
   --buyer-tax-id 91110108MA01FAPIAO \
   --cap 1500 \
@@ -130,9 +133,12 @@ fapiaodesk export ./dec-invoices \
   --csv ./out/dec-report.csv \
   --pdf ./out/dec-a4-print.pdf
 
-# 6. Archive cleared invoices & import/export ledger backups
-fapiaodesk scan ./dec-invoices --buyer-tax-id 91110108MA01FAPIAO --commit "2025-12 Travel Claim"
-fapiaodesk ledger list
+# 6. Archive cleared invoices & inspect the local cross-month ledger
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk scan ./dec-invoices --buyer-tax-id 91110108MA01FAPIAO --commit "2025-12 Travel Claim"
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk ledger list
+
+# Optional: install globally straight from the release tarball
+npm install -g https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz
 ```
 
 ---
@@ -141,7 +147,8 @@ fapiaodesk ledger list
 
 ```ts
 import {
-  parseDocumentBytes,
+  parseDocumentBytesAsync,
+  scanInvoiceQrFromRgba,
   parseQrBatch,
   pairItineraries,
   auditBatch,
@@ -160,7 +167,7 @@ import {
 const store = switchActiveProfile(createDefaultProfileStore(), 'profile-bj-hq');
 const companyProfile = getActiveProfile(store);
 
-const { record } = parseDocumentBytes(xmlOrOfdOrPdfBytes, 'invoice.ofd');
+const { record } = await parseDocumentBytesAsync(pdfOrXmlOrOfdBytes, 'invoice.pdf');
 const qr = parseQrBatch('01,32,,25121100000097531024,248.00,20251220,,A7C4', {
   buyerName: companyProfile.companyName,
   buyerTaxId: companyProfile.taxId,
@@ -196,7 +203,7 @@ const { pdfBytes } = exportImposedA4Pdf(
 | Key | Action |
 | :---: | :--- |
 | `1` / `2` / `3` / `4` | Switch between Ledger, DP Matcher, A4 Imposition, and Claim History & Backup |
-| `Q` | Open Chinese Invoice QR-String Quick Importer |
+| `Q` | Open Chinese Invoice QR-String & Screenshot Importer |
 | `D` | Load realistic 16-file December demo batch |
 | `M` | Apply `#1` optimal DP budget combination |
 | `N` | Open Manual Invoice Entry modal |
@@ -213,8 +220,8 @@ git clone https://github.com/xixihhhh/fapiaodesk.git
 cd fapiaodesk
 npm ci
 npm run typecheck   # Strict TypeScript check across engine, CLI & Web Studio
-npm run build       # Builds dist/ (CLI + ESM lib) & docs/ (Offline PWA Web Studio + sw.js)
-npm test            # Runs 68 Vitest unit & end-to-end tests
+npm run build       # Builds dist/ (CLI + ESM lib) & docs/ (Offline PWA + local pdfjs worker/cmaps + sw.js)
+npm test            # Runs Vitest unit & end-to-end test suite
 npm run dev         # Starts local Vite dev server
 ```
 

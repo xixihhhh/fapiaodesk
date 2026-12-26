@@ -1,48 +1,48 @@
 # FapiaoDesk (报销台)
 
-> 100% Local-First Offline Chinese Digital Invoice (数电票 XML / OFD / PDF / QR) & Ride-Hailing Itinerary Reimbursement Workbench — Free, MIT-Licensed, Installable Offline PWA & Node.js CLI.
+> 100% Local-First Offline Chinese Digital Invoice (数电票 XML / OFD / PDF / QR Screenshot) & Ride-Hailing Itinerary Reimbursement Workbench — Free, MIT-Licensed, Installable Offline PWA & Node.js CLI.
 
 - Live Offline PWA Studio: https://xixihhhh.github.io/fapiaodesk/
 - Source Repository: https://github.com/xixihhhh/fapiaodesk
 - Releases: https://github.com/xixihhhh/fapiaodesk/releases
+- Release Tarball (Zero-404 npx): https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz
 - License: MIT (Free & Open Source, zero telemetry, zero cloud upload)
-- Current Version: 0.2.0
+- Current Version: 0.3.0
 
 ## Privacy & Local-First Guarantee
 
-All invoice parsing, 20-digit duplicate detection, buyer tax-ID compliance checks, exact integer-cent dynamic programming budget matching, A4 PDF imposition, and 3-sheet Finance Excel (`.xlsx`) generation execute 100% locally in browser RAM or Node.js. No invoice file, tax ID, itinerary route, or ledger entry ever leaves the user's device. Works fully offline via Service Worker cache-first precaching.
+All invoice parsing, real CJK `pdfjs-dist` PDF extraction (bundled worker + local GB CMaps, zero external CDN), `jsqr` / `BarcodeDetector` screenshot QR decoding, 20-digit duplicate detection, buyer tax-ID compliance checks, exact integer-cent dynamic programming budget matching, A4 PDF imposition, and 3-sheet Finance Excel (`.xlsx`) generation execute 100% locally in browser RAM or Node.js. Click the live `100% 本地离线 · 零上传` badge at any time to inspect the `PerformanceObserver`-backed privacy audit (`Uploaded Bytes: 0 B · External Requests: 0`). Works fully offline in Airplane Mode via Service Worker cache-first precaching.
 
-## Core Capabilities (v0.2.0)
+## Core Capabilities (v0.3.0)
 
-1. **Deterministic Multi-Format Invoice & Itinerary Parsing**
-   - Chinese STA 数电票 XML (`EInvoice`, UTF-8 BOM / GB18030 / GBK / CDATA).
-   - GB/T 33190-2016 OFD ZIP archives (pure-TS `fflate` extraction of embedded XML, `<ofd:CustomData>`, and `<ofd:TextCode>`).
-   - PDF invoices and ride-hailing/rail itineraries (DiDi 滴滴出行, Amap 高德打车, Caocao, 12306) via `/FlateDecode` + `ToUnicode` CMap decoding.
-   - **Chinese Invoice QR-String / Quick-Scan Importer** (`01,<type>,<code>,<number>,<amount>,<YYYYMMDD>,<checkCode>,<crc>`): supports both 20-digit 数电票 and legacy 10/12-digit code + 8-digit number formats, multi-line batch paste, optional seller/buyer/tax-rate metadata, calendar date validation, and 4-hex CRC validation.
-2. **Multi-Company Buyer Tax-ID Profile Switcher**
+1. **Real CJK PDF Extraction (`pdfjs-dist`) & Direct Screenshot QR-Code Scanner (`jsqr`)**
+   - Extracts positioned text runs (`str`, `transform`) from compressed CIDFont Chinese tax-bureau PDFs and DiDi/Amap/12306 itineraries using `pdfjs-dist` with locally bundled worker & Chinese GB CMaps (zero external CDN), clustering by Y-coordinate into clean reading lines in both Browser and Node CLI.
+   - Drops WeChat invoice screenshots or photographed paper invoices (`PNG` / `JPEG` / `WebP`) directly into the dropzone — scans locally in RAM via native `BarcodeDetector` fast path + pure-JS `jsqr` (including top-left STA invoice QR quadrant scan), decodes the official Chinese invoice QR string (`01,10,...` / `01,32,...`), and immediately runs duplicate & tax-ID compliance checks.
+   - Deterministic Chinese STA 数电票 XML (`EInvoice`, UTF-8 BOM / GB18030 / GBK / CDATA) & GB/T 33190-2016 OFD ZIP (`fflate`) parsers.
+2. **Live Zero-Upload Privacy Audit Popover & Automatic Browser Language Detection**
+   - Clickable top `100% 本地离线 · 零上传` badge opens a hairline popover backed by `PerformanceObserver` showing live `Uploaded Bytes: 0 B · External Requests: 0` and an Airplane Mode verification guide.
+   - Automatic initial language selection: `URL ?lang=zh|en` → `localStorage` → `navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'`.
+3. **Mobile-First 390px Responsive UX**
+   - Clean fixed bottom tab navigation (`台账 / 凑单 / A4 拼版 / 防重库`) for effortless 1-hand phone workflows with zero horizontal overflow.
+4. **Multi-Company Buyer Tax-ID Profile Switcher**
    - Save, add, edit, delete, and 1-click switch between multiple corporate buyer entities (`companyName`, 18-char Unified Social Credit Code `taxId`, claimant, department, optional default reimbursement budget) in `localStorage`.
-   - Switching profiles immediately re-runs buyer tax-ID and header compliance checks across all loaded invoices.
-3. **Cross-Month 20-Digit Duplicate-Claim Blocker & JSON Backup/Restore**
+5. **Cross-Month 20-Digit Duplicate-Claim Blocker & JSON Backup/Restore**
    - Blocks both in-batch and historical cross-month duplicate claims by canonical 20-digit `EINV:<20-digit>` or `LEGACY:<code>:<number>` keys, citing the exact prior batch name and claim date.
-   - Detects consecutive-number split suspects, orphaned itineraries, integer-cent pre-tax + VAT math mismatches, negative red-ink credit notes, and stale invoice dates.
-   - Versioned JSON Backup Export & Restore (`fapiaodesk-backup` v2, backward-compatible with v1 ledgers) covering both claimed invoice history and multi-company tax-ID profiles with duplicate-safe merge or full replace modes.
-4. **Exact Integer-Cent Dynamic Programming Budget Matcher**
-   - Sub-2ms Meet-in-the-Middle / GCD-Compressed DP / Branch-and-Bound solver finding Top-3 optimal invoice subsets (`max-under` or `closest` to target allowance, category filters, pinned required invoices).
-5. **DiDi / Amap Itinerary Auto-Pairing & Lossless A4 Imposition**
-   - Exact-cent bipartite pairing between transport invoices and itineraries without double-counting totals.
-   - Live WYSIWYG A4 2-Up / 4-Up imposition preview and pure-TS PDF 1.4 export with 15mm binding margin, 3-hole punch marks, dashed scissor cut lines, red-seal safety inset, adjacent paired itineraries, and Page 1 Chinese Uppercase (`人民币大写`) Cover Sheet.
-6. **Finance-Grade Excel (`.xlsx`) & CSV Export**
-   - Pure-TS 3-sheet OOXML `.xlsx` (`报销明细`, `分类汇总`, `行程与审计`) with live `=SUM`/`=SUMIF`/`=COUNTIF` formulas and explicit string storage preventing Excel `2.51E+19` scientific notation corruption.
+   - Versioned JSON Backup Export & Restore (`fapiaodesk-backup` v2, backward-compatible with v1 ledgers).
+6. **Exact Integer-Cent Dynamic Programming Budget Matcher & Lossless A4 Imposition**
+   - Sub-2ms Meet-in-the-Middle / GCD-Compressed DP / Branch-and-Bound solver finding Top-3 optimal invoice subsets.
+   - DiDi / Amap itinerary auto-pairing, WYSIWYG A4 2-Up / 4-Up imposition PDF with 15mm binding margin & red-seal safety inset, and 3-sheet OOXML `.xlsx` (`=SUM`/`=SUMIF`/`=COUNTIF`, text-safe 20-digit invoice numbers).
 
-## CLI Quick Reference
+## CLI Quick Reference (Zero-404 GitHub Release Tarball)
 
 ```bash
-fapiaodesk demo ./dec-invoices
-fapiaodesk scan ./dec-invoices --buyer-tax-id 91110108MA01FAPIAO --fail-on-blocker
-fapiaodesk qr "01,32,,25121100000097531024,248.00,20251220,,A7C4" --buyer-tax-id 91110108MA01FAPIAO
-fapiaodesk match ./dec-invoices --buyer-tax-id 91110108MA01FAPIAO --cap 1500
-fapiaodesk export ./dec-invoices --cap 1500 --xlsx report.xlsx --csv report.csv --pdf print-a4.pdf
-fapiaodesk ledger list
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk --help
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk demo ./dec-invoices
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk scan ./dec-invoices --buyer-tax-id 91110108MA01FAPIAO --fail-on-blocker
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk qr "01,32,,25121100000097531024,248.00,20251220,,A7C4" --buyer-tax-id 91110108MA01FAPIAO
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk match ./dec-invoices --buyer-tax-id 91110108MA01FAPIAO --cap 1500
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk export ./dec-invoices --cap 1500 --xlsx report.xlsx --csv report.csv --pdf print-a4.pdf
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.3.0/fapiaodesk-0.3.0.tgz fapiaodesk ledger list
 ```
 
 ## Documentation Links

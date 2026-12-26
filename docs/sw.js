@@ -1,5 +1,5 @@
 /* FapiaoDesk Offline Service Worker — Cache-First Local-First PWA */
-const CACHE_NAME = "fapiaodesk-v0.2.0-4cc41797";
+const CACHE_NAME = "fapiaodesk-v0.3.0-479c5385";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -7,8 +7,44 @@ const PRECACHE_URLS = [
   "./favicon.svg",
   "./assets/icon-192.png",
   "./assets/icon-512.png",
-  "./bundle/index-Clr0HfwB.js",
-  "./bundle/index-PpwHt-AI.css"
+  "./bundle/index-CqnK-BZj.js",
+  "./bundle/index-gJg8uO_a.css",
+  "./bundle/pdf-CIFzrehN.js",
+  "./bundle/pdf-text-BJFzQPM1.js",
+  "./bundle/pdfjs/cmaps/Adobe-GB1-0.bcmap",
+  "./bundle/pdfjs/cmaps/Adobe-GB1-1.bcmap",
+  "./bundle/pdfjs/cmaps/Adobe-GB1-2.bcmap",
+  "./bundle/pdfjs/cmaps/Adobe-GB1-3.bcmap",
+  "./bundle/pdfjs/cmaps/Adobe-GB1-4.bcmap",
+  "./bundle/pdfjs/cmaps/Adobe-GB1-5.bcmap",
+  "./bundle/pdfjs/cmaps/Adobe-GB1-UCS2.bcmap",
+  "./bundle/pdfjs/cmaps/GB-EUC-H.bcmap",
+  "./bundle/pdfjs/cmaps/GB-EUC-V.bcmap",
+  "./bundle/pdfjs/cmaps/GB-H.bcmap",
+  "./bundle/pdfjs/cmaps/GB-V.bcmap",
+  "./bundle/pdfjs/cmaps/GBK-EUC-H.bcmap",
+  "./bundle/pdfjs/cmaps/GBK-EUC-V.bcmap",
+  "./bundle/pdfjs/cmaps/GBK2K-H.bcmap",
+  "./bundle/pdfjs/cmaps/GBK2K-V.bcmap",
+  "./bundle/pdfjs/cmaps/GBKp-EUC-H.bcmap",
+  "./bundle/pdfjs/cmaps/GBKp-EUC-V.bcmap",
+  "./bundle/pdfjs/cmaps/GBpc-EUC-H.bcmap",
+  "./bundle/pdfjs/cmaps/GBpc-EUC-V.bcmap",
+  "./bundle/pdfjs/cmaps/GBT-EUC-H.bcmap",
+  "./bundle/pdfjs/cmaps/GBT-EUC-V.bcmap",
+  "./bundle/pdfjs/cmaps/GBT-H.bcmap",
+  "./bundle/pdfjs/cmaps/GBT-V.bcmap",
+  "./bundle/pdfjs/cmaps/GBTpc-EUC-H.bcmap",
+  "./bundle/pdfjs/cmaps/GBTpc-EUC-V.bcmap",
+  "./bundle/pdfjs/cmaps/UniGB-UCS2-H.bcmap",
+  "./bundle/pdfjs/cmaps/UniGB-UCS2-V.bcmap",
+  "./bundle/pdfjs/cmaps/UniGB-UTF16-H.bcmap",
+  "./bundle/pdfjs/cmaps/UniGB-UTF16-V.bcmap",
+  "./bundle/pdfjs/cmaps/UniGB-UTF32-H.bcmap",
+  "./bundle/pdfjs/cmaps/UniGB-UTF32-V.bcmap",
+  "./bundle/pdfjs/cmaps/UniGB-UTF8-H.bcmap",
+  "./bundle/pdfjs/cmaps/UniGB-UTF8-V.bcmap",
+  "./bundle/pdfjs/pdf.worker.min.mjs"
 ];
 
 self.addEventListener('install', (event) => {

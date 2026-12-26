@@ -4,23 +4,92 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
+const CJK_CMAP_FILE_RE = /^(?:Adobe-GB1|GB|UniGB|Identity)/i;
+
+function walkRelativeFiles(baseDir: string, currentDir = baseDir): string[] {
+  if (!fs.existsSync(currentDir)) return [];
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(currentDir, { withFileTypes: true }).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  )) {
+    const full = path.join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...walkRelativeFiles(baseDir, full));
+    } else if (entry.isFile()) {
+      out.push(path.relative(baseDir, full).replace(/\\/g, '/'));
+    }
+  }
+  return out;
+}
+
+function copyPdfJsOfflineAssets(outDir: string): void {
+  const pdfjsRoot = path.resolve(__dirname, 'node_modules/pdfjs-dist');
+  const workerSrc = path.join(pdfjsRoot, 'legacy/build/pdf.worker.min.mjs');
+  const cmapsSrc = path.join(pdfjsRoot, 'cmaps');
+  const targetPdfJsDir = path.join(outDir, 'bundle/pdfjs');
+  const targetCmapsDir = path.join(targetPdfJsDir, 'cmaps');
+
+  fs.mkdirSync(targetCmapsDir, { recursive: true });
+  if (fs.existsSync(workerSrc)) {
+    fs.copyFileSync(workerSrc, path.join(targetPdfJsDir, 'pdf.worker.min.mjs'));
+  }
+  if (fs.existsSync(cmapsSrc)) {
+    for (const file of fs.readdirSync(cmapsSrc)) {
+      if (file.endsWith('.bcmap') && CJK_CMAP_FILE_RE.test(file)) {
+        fs.copyFileSync(path.join(cmapsSrc, file), path.join(targetCmapsDir, file));
+      }
+    }
+  }
+}
+
+function fapiaodeskOfflinePdfJsPlugin(): Plugin {
+  const pdfjsRoot = path.resolve(__dirname, 'node_modules/pdfjs-dist');
+  return {
+    name: 'fapiaodesk-offline-pdfjs',
+    configureServer(server) {
+      // Serve local pdfjs worker & CJK cmaps in vite dev with zero external CDN
+      server.middlewares.use((req, res, next) => {
+        const reqUrl = (req.url ?? '').split('?')[0] ?? '';
+        if (reqUrl.endsWith('/bundle/pdfjs/pdf.worker.min.mjs')) {
+          const workerPath = path.join(pdfjsRoot, 'legacy/build/pdf.worker.min.mjs');
+          if (fs.existsSync(workerPath)) {
+            res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+            res.end(fs.readFileSync(workerPath));
+            return;
+          }
+        }
+        const cmapMatch = /\/bundle\/pdfjs\/cmaps\/([A-Za-z0-9._-]+\.bcmap)$/.exec(reqUrl);
+        if (cmapMatch?.[1]) {
+          const cmapPath = path.join(pdfjsRoot, 'cmaps', cmapMatch[1]);
+          if (fs.existsSync(cmapPath)) {
+            res.setHeader('Content-Type', 'application/octet-stream');
+            res.end(fs.readFileSync(cmapPath));
+            return;
+          }
+        }
+        next();
+      });
+    },
+  };
+}
+
 function fapiaodeskServiceWorkerPlugin(): Plugin {
   return {
     name: 'fapiaodesk-offline-sw',
     apply: 'build',
     closeBundle() {
       const outDir = path.resolve(__dirname, 'docs');
+      copyPdfJsOfflineAssets(outDir);
+
       const bundleDir = path.join(outDir, 'bundle');
       const pkg = JSON.parse(
         fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8'),
       ) as { version: string };
 
       const bundleAssets: string[] = [];
-      if (fs.existsSync(bundleDir)) {
-        for (const file of fs.readdirSync(bundleDir).sort()) {
-          if (/\.(js|css|svg|png|woff2?)$/i.test(file)) {
-            bundleAssets.push(`./bundle/${file}`);
-          }
+      for (const rel of walkRelativeFiles(bundleDir)) {
+        if (/\.(?:m?js|css|svg|png|woff2?|bcmap)$/i.test(rel)) {
+          bundleAssets.push(`./bundle/${rel}`);
         }
       }
 
@@ -108,7 +177,7 @@ self.addEventListener('fetch', (event) => {
 export default defineConfig({
   root: path.resolve(__dirname, 'web'),
   base: './',
-  plugins: [react(), fapiaodeskServiceWorkerPlugin()],
+  plugins: [react(), fapiaodeskOfflinePdfJsPlugin(), fapiaodeskServiceWorkerPlugin()],
   resolve: {
     alias: {
       '@engine': path.resolve(__dirname, 'src/engine'),

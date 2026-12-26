@@ -15,7 +15,7 @@ import {
   type LedgerEntry,
 } from './engine/types.js';
 import { centsToChineseUppercase, formatCNY, yuanToCents } from './engine/money.js';
-import { parseDocumentBytes } from './engine/parsers.js';
+import { parseDocumentBytes, parseDocumentBytesAsync } from './engine/parsers.js';
 import { pairItineraries } from './engine/pairing.js';
 import {
   auditBatch,
@@ -28,7 +28,7 @@ import { buildRealisticDemoBatch } from './engine/samples.js';
 import { parseQrBatch } from './engine/qr-parser.js';
 import { validateAndParseBackup } from './engine/backup.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const SUPPORTED_EXTS = new Set(['.xml', '.ofd', '.pdf', '.qr']);
 
 interface ParsedArgs {
@@ -182,6 +182,37 @@ function loadRecordsFromPaths(targets: string[]): {
   return { records, errors };
 }
 
+async function loadRecordsFromPathsAsync(targets: string[]): Promise<{
+  records: InvoiceRecord[];
+  errors: Array<{ file: string; error: string }>;
+}> {
+  const files = collectInvoiceFiles(targets);
+  const records: InvoiceRecord[] = [];
+  const errors: Array<{ file: string; error: string }> = [];
+
+  for (const f of files) {
+    try {
+      if (path.extname(f).toLowerCase() === '.qr') {
+        const text = fs.readFileSync(f, 'utf-8');
+        const qrRes = parseQrBatch(text);
+        records.push(...qrRes.records);
+        for (const item of qrRes.items) {
+          if (!item.ok) {
+            errors.push({ file: `${f}:${item.lineNumber}`, error: item.error ?? 'Invalid QR string' });
+          }
+        }
+      } else {
+        const bytes = new Uint8Array(fs.readFileSync(f));
+        const { record } = await parseDocumentBytesAsync(bytes, path.basename(f));
+        records.push(record);
+      }
+    } catch (err) {
+      errors.push({ file: f, error: (err as Error).message });
+    }
+  }
+  return { records, errors };
+}
+
 function parseCategoryFilter(raw: string | boolean | undefined): InvoiceCategory[] | undefined {
   if (typeof raw !== 'string' || !raw.trim()) return undefined;
   const zhMap: Record<string, InvoiceCategory> = {
@@ -298,7 +329,10 @@ function cmdDemo(args: ParsedArgs): number {
   return 0;
 }
 
-function cmdScan(args: ParsedArgs): number {
+function cmdScan(
+  args: ParsedArgs,
+  preloaded?: { records: InvoiceRecord[]; errors: Array<{ file: string; error: string }> },
+): number {
   if (args.positionals.length === 0) {
     console.error('Error: Please provide at least one file or directory to scan.');
     return 1;
@@ -310,7 +344,7 @@ function cmdScan(args: ParsedArgs): number {
   const ledger = loadLedger(ledgerPath);
   const profile = buildProfileFromFlags(args.flags);
 
-  const { records, errors } = loadRecordsFromPaths(args.positionals);
+  const { records, errors } = preloaded ?? loadRecordsFromPaths(args.positionals);
   const pairing = pairItineraries(records);
   const audit = auditBatch(records, { companyProfile: profile, historyLedger: ledger, pairing });
 
@@ -408,7 +442,10 @@ function cmdScan(args: ParsedArgs): number {
   return args.flags['fail-on-blocker'] && cleanAudit.blockerCount > 0 ? 2 : 0;
 }
 
-function cmdMatch(args: ParsedArgs): number {
+function cmdMatch(
+  args: ParsedArgs,
+  preloaded?: { records: InvoiceRecord[]; errors: Array<{ file: string; error: string }> },
+): number {
   if (args.positionals.length === 0) {
     console.error('Error: Please provide at least one file or directory.');
     return 1;
@@ -430,7 +467,7 @@ function cmdMatch(args: ParsedArgs): number {
   const ledger = loadLedger(ledgerPath);
   const profile = buildProfileFromFlags(args.flags);
 
-  const { records } = loadRecordsFromPaths(args.positionals);
+  const { records } = preloaded ?? loadRecordsFromPaths(args.positionals);
   const pairing = pairItineraries(records);
   const audit = auditBatch(records, { companyProfile: profile, historyLedger: ledger, pairing });
 
@@ -500,7 +537,10 @@ function cmdMatch(args: ParsedArgs): number {
   return 0;
 }
 
-function cmdExport(args: ParsedArgs): number {
+function cmdExport(
+  args: ParsedArgs,
+  preloaded?: { records: InvoiceRecord[]; errors: Array<{ file: string; error: string }> },
+): number {
   if (args.positionals.length === 0) {
     console.error('Error: Please provide at least one file or directory.');
     return 1;
@@ -519,7 +559,7 @@ function cmdExport(args: ParsedArgs): number {
   const ledger = loadLedger(ledgerPath);
   const profile = buildProfileFromFlags(args.flags);
 
-  const { records } = loadRecordsFromPaths(args.positionals);
+  const { records } = preloaded ?? loadRecordsFromPaths(args.positionals);
   const pairing = pairItineraries(records);
   const initialAudit = auditBatch(records, { companyProfile: profile, historyLedger: ledger, pairing });
 
@@ -833,6 +873,58 @@ export function runCli(argv: string[]): number {
   }
 }
 
+export async function runCliAsync(argv: string[]): Promise<number> {
+  const args = parseArgv(argv);
+  if (args.flags['version'] || args.flags['v']) {
+    console.log(VERSION);
+    return 0;
+  }
+  if (!args.command || args.command === 'help' || args.flags['help'] || args.flags['h']) {
+    printHelp();
+    return 0;
+  }
+
+  try {
+    switch (args.command) {
+      case 'demo':
+        return cmdDemo(args);
+      case 'scan': {
+        if (args.positionals.length === 0) return cmdScan(args);
+        const preloaded = await loadRecordsFromPathsAsync(args.positionals);
+        return cmdScan(args, preloaded);
+      }
+      case 'qr':
+        return cmdQr(args);
+      case 'match': {
+        if (args.positionals.length === 0 || typeof args.flags['cap'] !== 'string') {
+          return cmdMatch(args);
+        }
+        const preloaded = await loadRecordsFromPathsAsync(args.positionals);
+        return cmdMatch(args, preloaded);
+      }
+      case 'export': {
+        if (args.positionals.length === 0) return cmdExport(args);
+        const hasOut =
+          typeof args.flags['xlsx'] === 'string' ||
+          typeof args.flags['csv'] === 'string' ||
+          typeof args.flags['pdf'] === 'string';
+        if (!hasOut) return cmdExport(args);
+        const preloaded = await loadRecordsFromPathsAsync(args.positionals);
+        return cmdExport(args, preloaded);
+      }
+      case 'ledger':
+        return cmdLedger(args);
+      default:
+        console.error(`Unknown command: ${args.command}`);
+        printHelp();
+        return 1;
+    }
+  } catch (err) {
+    console.error(`Error: ${(err as Error).message}`);
+    return 1;
+  }
+}
+
 // Run only when invoked directly as CLI binary (never when imported in tests)
 function isDirectExecution(): boolean {
   if (typeof process === 'undefined' || !process.argv[1]) return false;
@@ -846,6 +938,10 @@ function isDirectExecution(): boolean {
 }
 
 if (isDirectExecution()) {
-  const exitCode = runCli(process.argv.slice(2));
-  process.exit(exitCode);
+  runCliAsync(process.argv.slice(2))
+    .then((exitCode) => process.exit(exitCode))
+    .catch((err) => {
+      console.error(`Error: ${(err as Error).message}`);
+      process.exit(1);
+    });
 }

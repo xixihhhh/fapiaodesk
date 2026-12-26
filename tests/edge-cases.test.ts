@@ -216,6 +216,6 @@ describe('deep edge-case resilience & subprocess CLI verification', () => {
     const cliPath = path.resolve('dist/cli.js');
     if (!fs.existsSync(cliPath)) return;
     const out = execFileSync(process.execPath, [cliPath, '--version'], { encoding: 'utf-8' });
-    expect(out.trim()).toBe('0.2.0');
+    expect(out.trim()).toBe('0.3.0');
   });
 });

@@ -1,14 +1,66 @@
 export type Lang = 'zh' | 'en';
 
+export const LANG_STORAGE_KEY = 'fapiaodesk_v1_lang';
+
+export interface DetectLangInput {
+  search?: string;
+  stored?: string | null;
+  navigatorLanguage?: string | null;
+}
+
+/**
+ * Deterministic initial language detection:
+ *   1. URL query `?lang=zh|en`
+ *   2. Persisted `localStorage` preference (`zh` | `en`)
+ *   3. Browser `navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'`
+ */
+export function detectInitialLang(input?: DetectLangInput): Lang {
+  const search =
+    input && 'search' in input
+      ? (input.search ?? '')
+      : typeof window !== 'undefined'
+        ? window.location.search
+        : '';
+
+  const q = new URLSearchParams(search).get('lang')?.trim().toLowerCase();
+  if (q === 'zh' || q === 'en') return q;
+
+  let stored: string | null | undefined;
+  if (input && 'stored' in input) {
+    stored = input.stored;
+  } else if (typeof localStorage !== 'undefined') {
+    try {
+      stored = localStorage.getItem(LANG_STORAGE_KEY);
+    } catch {
+      stored = null;
+    }
+  }
+  if (stored === 'zh' || stored === 'en') return stored;
+
+  const navLang =
+    input && 'navigatorLanguage' in input
+      ? (input.navigatorLanguage ?? '')
+      : typeof navigator !== 'undefined'
+        ? (navigator.language ?? '')
+        : 'zh';
+
+  return navLang.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+}
+
 export const STRINGS = {
   zh: {
     brandName: 'FapiaoDesk',
     brandSub: '报销台',
-    offlinePill: '本地离线 · 零上传',
+    offlinePill: '100% 本地离线 · 零上传',
+    offlinePillCompact: '零上传',
     tabLedger: '台账与查重',
     tabMatcher: 'DP 凑额器',
     tabImposition: 'A4 无损拼版',
     tabHistory: '跨月防重库',
+    mobileTabLedger: '台账',
+    mobileTabMatcher: '凑单',
+    mobileTabImposition: 'A4 拼版',
+    mobileTabHistory: '防重库',
     loadDemo: '12月报销包',
     importFiles: '导入票据',
     installOfflineApp: '安装离线桌面版',
@@ -28,11 +80,12 @@ export const STRINGS = {
     uncheckBlockers: '一键取消勾选异常票',
     pairedLabel: '已配对行程单',
     sheetsUnit: '页 A4',
-    dropHint: '拖拽或点击导入 数电票 XML / OFD / PDF 及 滴滴·高德行程单（纯浏览器本地解析）',
+    dropHint: '拖拽或点击导入 数电票 XML / OFD / PDF、滴滴行程单 或 微信发票截图二维码（纯本地解析）',
     searchPlaceholder: '搜 20 位票号、销方名称、明细...',
     qrQuickImport: '二维码快录',
-    qrModalTitle: '国税发票二维码串 / 扫码枪快录',
+    qrModalTitle: '国税发票二维码串 / 截图拍照快录',
     qrInsertSample: '填入示例二维码',
+    qrUploadImage: '识别发票截图',
     addManual: '手工补录',
     clearBatch: '清空',
     selectAllClear: '全选合规票',
@@ -85,7 +138,7 @@ export const STRINGS = {
     importedToast: '成功本地解析',
     filesUnit: '份文件',
     emptyTitle: '尚无待报销票据',
-    emptyDesc: '将数电票 XML / OFD / PDF 或滴滴行程单拖入此处，或点击右上角加载 12 月真实感报销包立即体验。',
+    emptyDesc: '将数电票 XML / OFD / PDF、发票截图二维码或滴滴行程单拖入此处，或点击加载 12 月报销包立即体验。',
     historyTitle: '跨月防重历史台账与 JSON 备份恢复',
     historyDesc: '每次归档报销批次后，精确 20 位数电票号与多公司抬头保存在本地 localStorage，支持一键导出/恢复版本化 JSON 备份。',
     historySearch: '按 20 位票号、批次名、销方搜索...',
@@ -133,15 +186,25 @@ export const STRINGS = {
     bannerInspect: '仅看异常',
     bannerShowAll: '显示全部',
     verifiedMark: '已核对',
+    privacyAuditTitle: '实时零上传隐私审计',
+    privacyObserverTag: 'PerformanceObserver 实时监测',
+    privacyAirplaneTipTitle: '飞行模式断网验真提示',
+    privacyAirplaneTipBody:
+      '现在即可打开飞行模式或断开 Wi-Fi，继续拖入数电票 XML/OFD/PDF、截图识别二维码并导出 Excel / A4 PDF — 全程在浏览器内存完成，0 字节外传。',
   },
   en: {
     brandName: 'FapiaoDesk',
     brandSub: 'Invoice Desk',
-    offlinePill: '100% Offline',
+    offlinePill: '100% Offline · Zero Upload',
+    offlinePillCompact: '0 Upload',
     tabLedger: 'Ledger',
     tabMatcher: 'DP Match',
     tabImposition: 'A4 Print',
     tabHistory: 'History',
+    mobileTabLedger: 'Ledger',
+    mobileTabMatcher: 'Match',
+    mobileTabImposition: 'A4 Print',
+    mobileTabHistory: 'History',
     loadDemo: 'Demo',
     importFiles: 'Import',
     installOfflineApp: 'Install Offline App',
@@ -161,11 +224,12 @@ export const STRINGS = {
     uncheckBlockers: 'Uncheck All Flagged',
     pairedLabel: 'Paired',
     sheetsUnit: 'A4',
-    dropHint: 'Drop or click to import Chinese e-invoice XML / OFD / PDF & DiDi/Amap Itineraries (100% local in RAM)',
+    dropHint: 'Drop or click to import XML / OFD / PDF invoices, DiDi itineraries, or QR screenshots (100% local in RAM)',
     searchPlaceholder: 'Search 20-digit invoice #, seller, item...',
     qrQuickImport: 'QR Import',
-    qrModalTitle: 'Chinese Invoice QR-String Quick Importer',
+    qrModalTitle: 'Chinese Invoice QR-String & Screenshot Importer',
     qrInsertSample: 'Insert Sample QR',
+    qrUploadImage: 'Scan Screenshot',
     addManual: 'Manual Entry',
     clearBatch: 'Clear',
     selectAllClear: 'Select Cleared',
@@ -218,7 +282,7 @@ export const STRINGS = {
     importedToast: 'Locally parsed',
     filesUnit: 'file(s)',
     emptyTitle: 'No Invoices Loaded',
-    emptyDesc: 'Drop XML, OFD, or PDF invoices & DiDi itineraries here, or load the realistic December reimbursement batch.',
+    emptyDesc: 'Drop XML, OFD, PDF invoices, QR screenshots, or DiDi itineraries here, or load the realistic December reimbursement batch.',
     historyTitle: 'Cross-Month Claim History & JSON Backup / Restore',
     historyDesc: 'Archived 20-digit invoice numbers and multi-company buyer profiles persist locally in browser storage with versioned JSON backup & restore.',
     historySearch: 'Search 20-digit #, batch name, seller...',
@@ -266,5 +330,10 @@ export const STRINGS = {
     bannerInspect: 'Filter Issues',
     bannerShowAll: 'Show All',
     verifiedMark: 'Verified',
+    privacyAuditTitle: 'Live Zero-Upload Privacy Audit',
+    privacyObserverTag: 'Backed by PerformanceObserver',
+    privacyAirplaneTipTitle: 'Airplane Mode Verification Tip',
+    privacyAirplaneTipBody:
+      'Switch on Airplane Mode or disconnect Wi-Fi right now — drop XML/OFD/PDF invoices or QR screenshots and export Excel / A4 PDF entirely in browser RAM with 0 bytes uploaded.',
   },
 } as const;

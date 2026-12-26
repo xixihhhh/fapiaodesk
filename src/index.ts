@@ -1,6 +1,7 @@
 export * from './engine/types.js';
 export * from './engine/money.js';
 export * from './engine/parsers.js';
+export * from './engine/pdf-text.js';
 export * from './engine/pairing.js';
 export * from './engine/dedup.js';
 export * from './engine/knapsack.js';
@@ -9,4 +10,6 @@ export * from './engine/export.js';
 export * from './engine/samples.js';
 export * from './engine/profiles.js';
 export * from './engine/qr-parser.js';
+export * from './engine/qr-image.js';
 export * from './engine/backup.js';
+export * from './engine/privacy-audit.js';
