@@ -311,7 +311,7 @@ export default function App() {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
   }, [lang]);
 
-  // Live Zero-Upload Privacy Audit backed by PerformanceObserver
+  // Observe resource requests without inferring upload byte counts
   useEffect(() => {
     const mapEntry = (raw: PerformanceEntry): PrivacyResourceEntry => {
       const res = raw as PerformanceResourceTiming;

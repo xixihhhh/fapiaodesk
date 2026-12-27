@@ -6,7 +6,7 @@
 
 **100% Local-First Offline Chinese Digital Invoice (`数电票` XML / OFD / PDF / Screenshot QR) & Ride-Hailing Itinerary Reimbursement Workbench**
 
-*1-Click Finance Reimbursement Bundle (`.zip`) · Enterprise Reimbursement Policy Engine · Real CJK PDF Extraction (`pdfjs-dist`) & Encrypted PDF Unlock · Clipboard `Ctrl+V` QR Scanner · Live Zero-Upload Privacy Audit · Cross-Month 20-Digit Duplicate Blocker · Exact DP Budget Matcher · Lossless A4 Imposition & Finance Excel Export*
+*1-Click Finance Reimbursement Bundle (`.zip`) · Enterprise Reimbursement Policy Engine · Real CJK PDF Extraction (`pdfjs-dist`) & Encrypted PDF Unlock · Clipboard `Ctrl+V` QR Scanner · Browser network activity · Cross-Month 20-Digit Duplicate Blocker · Exact DP Budget Matcher · Lossless A4 Imposition & Finance Excel Export*
 
 **Free, Zero-Upload, MIT-Licensed Alternative to WPS 发票助手 / 扫描全能王**
 
@@ -15,7 +15,7 @@
 [![Release](https://img.shields.io/github/v/release/xixihhhh/fapiaodesk?style=flat-square&color=C81E1E)](https://github.com/xixihhhh/fapiaodesk/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0C0C0E?style=flat-square)](LICENSE)
 
-[**简体中文文档 (Chinese)**](README.zh-CN.md) · [**Launch Offline PWA Studio →**](https://xixihhhh.github.io/fapiaodesk/) · [**CLI Quick Start**](#-cli-usage-zero-404-npx)
+[**简体中文文档 (Chinese)**](README.zh-CN.md) · [**Launch Offline PWA Studio →**](https://xixihhhh.github.io/fapiaodesk/) · [**CLI Quick Start**](#cli-usage-zero-404-npx)
 
 </div>
 
@@ -31,7 +31,7 @@ Monthly expense reimbursement in China means wrestling with dozens of **数电�
 | :--- | :--- | :--- |
 | **1-Click Finance Bundle (`.zip`)** | Single ZIP: `01_报销明细汇总.xlsx` + `02_A4省纸排版打印.pdf` + `03_原始发票凭证/` cleanly renamed | Manual zipping & renaming |
 | **Enterprise Policy Engine** | Presets (`Standard / Strict / Custom`): cross-year blocker, stale days, dining/transport/lodging caps, tax-ID gate | Enterprise-only / SaaS |
-| **Live Zero-Upload Privacy Audit** | Clickable `100% Offline` badge backed by `PerformanceObserver` (`0 B` uploaded) | Cloud OCR / server storage |
+| **Browser network activity** | Observed external resource count | Cloud OCR / server storage |
 | **Real CJK PDF (`pdfjs-dist`) + XML + OFD** | Bundled local worker + Chinese GB CMaps (0 CDN) + STA XML & GB/T 33190 OFD | Often paid / OFD paywalled |
 | **Direct Invoice Screenshot QR Scanner** | Drop PNG/JPG/WebP WeChat invoice screenshot → local `BarcodeDetector` + `jsqr` | Cloud QR / OCR upload |
 | **Auto Browser Language & 390px Mobile UX** | `?lang` → `localStorage` → `navigator.language` + 1-hand bottom-tab mobile nav | Desktop-only or paywalled app |
@@ -81,8 +81,8 @@ Zero LLM guesswork, zero `0.1 + 0.2 = 0.30000000000000004` bugs — every moneta
    - **GB/T 33190-2016 OFD**: Pure-JS ZIP extraction (`fflate`) reading embedded `Attachs/*.xml`, `OFD.xml`/`Document.xml` `<ofd:CustomData>`, and page `<ofd:TextCode>` fallbacks.
    - **Real CJK PDF Extractor (`pdfjs-dist`)**: Extracts positioned text runs (`str`, `transform`), clusters by Y-coordinate into clean multi-column reading lines using locally bundled worker & GB CMaps (zero CDN), with automatic fallback to pure-TS `/FlateDecode` + `ToUnicode` CMap decoding.
    - **Invoice Screenshot / Photo QR Decoder (`jsqr` + `BarcodeDetector`)**: Scans PNG/JPEG/WebP invoice images in RAM (full frame + STA top-left QR quadrant + 2x downsampled photo pass) and parses official Chinese invoice QR payloads (`01,<type>,<code>,<number>,<amount>,<YYYYMMDD>,<checkCode>,<crc>`).
-2. **Live Privacy Audit, Multi-Company Profiles & Backup (`src/engine/privacy-audit.ts`, `src/engine/profiles.ts`, `src/engine/backup.ts`)**
-   - `PerformanceObserver`-backed resource classifier proving `Uploaded Bytes: 0 B · External Requests: 0`.
+2. **Browser network activity, Multi-Company Profiles & Backup (`src/engine/privacy-audit.ts`, `src/engine/profiles.ts`, `src/engine/backup.ts`)**
+   - The network panel counts cross-origin resources observed by the browser. It cannot measure upload bytes. Files are processed locally.
    - Full CRUD & 18-char Unified Social Credit Code validation for multiple corporate buyer entities with instant re-audit on switch, plus versioned `fapiaodesk-backup` v2 JSON export & merge/replace restore.
 3. **Cross-Month Duplicate Blocker & Auditor (`src/engine/dedup.ts`)**
    - Keys every invoice by canonical 20-digit `EINV:<20-digit>` or legacy `LEGACY:<code>:<number>`.

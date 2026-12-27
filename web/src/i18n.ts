@@ -51,8 +51,8 @@ export const STRINGS = {
   zh: {
     brandName: 'FapiaoDesk',
     brandSub: '报销台',
-    offlinePill: '100% 本地离线 · 零上传',
-    offlinePillCompact: '零上传',
+    offlinePill: '本地处理',
+    offlinePillCompact: '本地',
     tabLedger: '台账与查重',
     tabMatcher: 'DP 凑额器',
     tabImposition: 'A4 无损拼版',
@@ -188,11 +188,11 @@ export const STRINGS = {
     bannerInspect: '仅看异常',
     bannerShowAll: '显示全部',
     verifiedMark: '已核对',
-    privacyAuditTitle: '实时零上传隐私审计',
-    privacyObserverTag: 'PerformanceObserver 实时监测',
-    privacyAirplaneTipTitle: '飞行模式断网验真提示',
+    privacyAuditTitle: '浏览器网络记录',
+    privacyObserverTag: '浏览器资源记录',
+    privacyAirplaneTipTitle: '关于这项统计',
     privacyAirplaneTipBody:
-      '现在即可打开飞行模式或断开 Wi-Fi，继续拖入数电票 XML/OFD/PDF、截图识别二维码并导出 Excel / A4 PDF — 全程在浏览器内存完成，0 字节外传。',
+      '文件在本机处理。这里仅统计浏览器记录的外部资源请求，无法测量上传流量。可在页面加载后断网试用。',
     webviewGuardTitle: '内置浏览器提示',
     webviewGuardMessage:
       '检测到微信 / 小红书 / QQ / 微博 / 飞书内置浏览器，可能拦截 Excel/PDF 导出或离线安装。请点右上角「···」选择「在浏览器打开」。',
@@ -216,8 +216,8 @@ export const STRINGS = {
   en: {
     brandName: 'FapiaoDesk',
     brandSub: 'Invoice Desk',
-    offlinePill: '100% Offline · Zero Upload',
-    offlinePillCompact: '0 Upload',
+    offlinePill: 'Local processing',
+    offlinePillCompact: 'Local',
     tabLedger: 'Ledger',
     tabMatcher: 'DP Match',
     tabImposition: 'A4 Print',
@@ -353,11 +353,11 @@ export const STRINGS = {
     bannerInspect: 'Filter Issues',
     bannerShowAll: 'Show All',
     verifiedMark: 'Verified',
-    privacyAuditTitle: 'Live Zero-Upload Privacy Audit',
-    privacyObserverTag: 'Backed by PerformanceObserver',
-    privacyAirplaneTipTitle: 'Airplane Mode Verification Tip',
+    privacyAuditTitle: 'Browser network activity',
+    privacyObserverTag: 'Browser resource entries',
+    privacyAirplaneTipTitle: 'About these counts',
     privacyAirplaneTipBody:
-      'Switch on Airplane Mode or disconnect Wi-Fi right now — drop XML/OFD/PDF invoices or QR screenshots and export Excel / A4 PDF entirely in browser RAM with 0 bytes uploaded.',
+      'Files are processed locally. This count covers cross-origin resources reported by the browser. It cannot measure upload traffic. Try going offline after loading the app.',
     webviewGuardTitle: 'In-App Browser',
     webviewGuardMessage:
       'WeChat / Xiaohongshu / QQ / Weibo / Lark WebView may block Excel/PDF exports or PWA install. Tap "···" → "Open in Browser".',

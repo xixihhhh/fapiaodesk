@@ -11,7 +11,7 @@
 
 ## Privacy & Local-First Guarantee
 
-All invoice parsing, real CJK `pdfjs-dist` PDF extraction (bundled worker + local GB CMaps, zero external CDN), encrypted PDF local unlocking, `jsqr` / `BarcodeDetector` screenshot & clipboard `Ctrl+V/Cmd+V` QR decoding, 20-digit duplicate detection, Enterprise Reimbursement Policy Engine checks, exact integer-cent dynamic programming budget matching, A4 PDF imposition, 3-sheet Finance Excel (`.xlsx`), and 1-click Finance Reimbursement Bundle (`.zip`) generation execute 100% locally in browser RAM or Node.js. Click the live `100% 本地离线 · 零上传` badge at any time to inspect the `PerformanceObserver`-backed privacy audit (`Uploaded Bytes: 0 B · External Requests: 0`). Works fully offline in Airplane Mode via Service Worker cache-first precaching.
+All invoice parsing, real CJK `pdfjs-dist` PDF extraction (bundled worker + local GB CMaps, zero external CDN), encrypted PDF local unlocking, `jsqr` / `BarcodeDetector` screenshot & clipboard `Ctrl+V/Cmd+V` QR decoding, 20-digit duplicate detection, Enterprise Reimbursement Policy Engine checks, exact integer-cent dynamic programming budget matching, A4 PDF imposition, 3-sheet Finance Excel (`.xlsx`), and 1-click Finance Reimbursement Bundle (`.zip`) generation execute 100% locally in browser RAM or Node.js. The network panel counts cross-origin resources observed by the browser. It cannot measure upload bytes. Files are processed locally. Works fully offline in Airplane Mode via Service Worker cache-first precaching.
 
 ## Core Capabilities (v0.4.0)
 
@@ -30,7 +30,7 @@ All invoice parsing, real CJK `pdfjs-dist` PDF extraction (bundled worker + loca
 3. **Real CJK PDF Extraction (`pdfjs-dist`), Encrypted PDF Local Unlock & Clipboard QR Paste**
    - Extracts positioned text runs from compressed CIDFont Chinese tax-bureau PDFs and DiDi/Amap/12306 itineraries using locally bundled worker & Chinese GB CMaps (zero external CDN), unlocks password-protected PDFs locally in RAM, and accepts `Ctrl+V / Cmd+V` pasted QR screenshots directly anywhere on the workbench.
    - Deterministic Chinese STA 数电票 XML (`EInvoice`, UTF-8 BOM / GB18030 / GBK / CDATA) & GB/T 33190-2016 OFD ZIP (`fflate`) parsers.
-4. **Live Privacy Audit, In-App WebView Guard, PWA File Handlers & 390px Mobile UX**
+4. **Browser network activity, In-App WebView Guard, PWA File Handlers & 390px Mobile UX**
    - Clickable `PerformanceObserver` privacy audit popover, WeChat/XHS/QQ/Weibo/Lark WebView guard banner, PWA `file_handlers` (`window.launchQueue`), and 390px bottom-tab navigation with iPhone safe-area support (`viewport-fit=cover`).
 5. **Multi-Company Buyer Tax-ID Switcher, Cross-Month 20-Digit Duplicate Blocker & DP Budget Matcher**
    - Instant entity switching, canonical 20-digit `EINV:<20-digit>` duplicate-claim blocking with v2 JSON backup/restore, sub-2ms integer-cent DP budget matching, and DiDi/Amap itinerary auto-pairing.

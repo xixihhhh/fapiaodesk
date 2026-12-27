@@ -51,9 +51,9 @@ export function isLocalOrSameOriginUrl(urlStr: string, currentOrigin: string): b
 }
 
 /**
- * Summarize `PerformanceResourceTiming` entries into a deterministic Zero-Upload Privacy Audit.
+ * Summarize `PerformanceResourceTiming` entries into a count of observed resource requests.
  * - Counts any external-origin HTTP(S) requests
- * - Reports uploaded bytes (outbound external / beacon / upload traffic)
+ * - Only the app can provide upload sizes. Resource Timing reports response sizes.
  * - Counts same-origin / Service Worker cached local asset loads
  */
 export function summarizePrivacyAudit(
@@ -64,7 +64,6 @@ export function summarizePrivacyAudit(
   const externalUrls: string[] = [];
   let externalRequests = 0;
   let localAssetRequests = 0;
-  let externalBytes = 0;
 
   for (const entry of entries) {
     if (!entry.name) continue;
@@ -73,13 +72,11 @@ export function summarizePrivacyAudit(
     } else {
       externalRequests += 1;
       externalUrls.push(entry.name);
-      const size = Math.max(0, Number(entry.transferSize ?? entry.encodedBodySize ?? 0));
-      externalBytes += Number.isFinite(size) ? size : 0;
     }
   }
 
   return {
-    uploadedBytes: Math.max(0, appUploadedBytes) + externalBytes,
+    uploadedBytes: Math.max(0, appUploadedBytes),
     externalRequests,
     externalUrls,
     localAssetRequests,

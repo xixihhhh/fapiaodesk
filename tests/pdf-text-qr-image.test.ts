@@ -362,7 +362,8 @@ describe('v0.3.0 real CJK pdfjs-dist extraction, QR image scanning, language det
       );
 
       expect(summary.externalRequests).toBe(1);
-      expect(summary.uploadedBytes).toBe(4096);
+      expect(summary.uploadedBytes).toBe(0); // downloading a script does not upload its bytes
+      expect(summarizePrivacyAudit([], origin, 37).uploadedBytes).toBe(37);
       expect(summary.externalUrls).toEqual(['https://cdn.thirdparty.example/analytics.js']);
       expect(isLocalOrSameOriginUrl('https://cdn.thirdparty.example/analytics.js', origin)).toBe(false);
       expect(isLocalOrSameOriginUrl('https://xixihhhh.github.io/fapiaodesk/sw.js', origin)).toBe(true);

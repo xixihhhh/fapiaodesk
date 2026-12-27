@@ -1,5 +1,5 @@
 /* FapiaoDesk Offline Service Worker — Cache-First Local-First PWA */
-const CACHE_NAME = "fapiaodesk-v0.4.0-61c08c5e";
+const CACHE_NAME = "fapiaodesk-v0.4.0-307a7fa4";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -7,10 +7,10 @@ const PRECACHE_URLS = [
   "./favicon.svg",
   "./assets/icon-192.png",
   "./assets/icon-512.png",
-  "./bundle/index-Ba6J3J9Z.js",
+  "./bundle/index-7NIohGDX.js",
   "./bundle/index-DIkbdSfz.css",
   "./bundle/pdf-CIFzrehN.js",
-  "./bundle/pdf-text-CvJVxiPz.js",
+  "./bundle/pdf-text-CuG8uFFs.js",
   "./bundle/pdfjs/cmaps/Adobe-GB1-0.bcmap",
   "./bundle/pdfjs/cmaps/Adobe-GB1-1.bcmap",
   "./bundle/pdfjs/cmaps/Adobe-GB1-2.bcmap",
@@ -72,30 +72,45 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  const req = event.request;
-  if (req.method !== 'GET') return;
+  const { request } = event;
+  if (request.method !== 'GET') return;
 
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  const url = new URL(request.url);
+  const scope = new URL(self.registration.scope);
+  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
 
-  event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) return cached;
+  // Never store a deep link, error page or query result over the installed shell.
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request).catch(async () => {
+        const cache = await caches.open(CACHE_NAME);
+        return (await cache.match('./index.html')) || offline();
+      })
+    );
+    return;
+  }
 
-      return fetch(req)
-        .then((response) => {
-          if (response && response.status === 200 && response.type === 'basic') {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-          }
-          return response;
-        })
-        .catch(() => {
-          if (req.mode === 'navigate') {
-            return caches.match('./index.html');
-          }
-          return new Response('Offline', { status: 503, statusText: 'Offline' });
-        });
-    }),
-  );
+  // Match this app's cache only. A missing asset must never receive HTML.
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const hit = await cache.match(request);
+    if (hit) return hit;
+    try {
+      const response = await fetch(request);
+      if (response.status === 200 && response.type === 'basic' && !response.redirected && !url.search) {
+        await cache.put(request, response.clone()).catch(() => {});
+      }
+      return response;
+    } catch {
+      return offline();
+    }
+  })());
 });
+
+function offline() {
+  return new Response('Unavailable offline', {
+    status: 503,
+    statusText: 'Service Unavailable',
+    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+  });
+}
