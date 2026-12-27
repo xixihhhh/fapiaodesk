@@ -1,3 +1,5 @@
+import { reimbursementSummary } from './cover.js';
+import { blockedTravel } from './travel-tickets.js';
 import { strToU8, zipSync, zlibSync } from 'fflate';
 import {
   ALL_CATEGORIES,
@@ -41,7 +43,7 @@ function csvEscape(value: string): string {
  */
 export function exportFinanceCsv(ctx: ExportContext): Uint8Array {
   const pairing = ctx.pairing ?? pairItineraries(ctx.records);
-  const selectedInvoices = ctx.records.filter((r) => r.kind === 'invoice' && r.selected);
+  const selectedInvoices = ctx.records.filter((r) => r.kind === 'invoice' && r.selected && !blockedTravel(r));
 
   const headers = [
     '序号',
@@ -296,6 +298,7 @@ function buildStylesXml(): string {
     <xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>
     <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
   </cellXfs>
+  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
 }
 
@@ -308,7 +311,7 @@ function buildStylesXml(): string {
 export function exportFinanceXlsx(ctx: ExportContext): Uint8Array {
   const pool = new SharedStringPool();
   const pairing = ctx.pairing ?? pairItineraries(ctx.records);
-  const selectedInvoices = ctx.records.filter((r) => r.kind === 'invoice' && r.selected);
+  const selectedInvoices = ctx.records.filter((r) => r.kind === 'invoice' && r.selected && !blockedTravel(r));
   const itineraries = ctx.records.filter((r) => r.kind === 'itinerary');
   const genDate = ctx.generatedDate ?? new Date().toISOString().slice(0, 10);
   const title = ctx.batchTitle ?? '费用报销汇总台账';
@@ -331,6 +334,9 @@ export function exportFinanceXlsx(ctx: ExportContext): Uint8Array {
       { type: 'str', value: '价税合计', style: 1 },
       { type: 'str', value: '关联行程单', style: 1 },
       { type: 'str', value: '审计状态', style: 1 },
+      ...['电子客票号', '旅客姓名', '出行日期', '车次或航班', '出发站', '到达站', '票价', '燃油附加费',
+        '民航发展基金（不可抵扣）', '其他税费', '可抵扣税额（待核）', '税额来源'].map(value =>
+        ({ type: 'str' as const, value, style: 1 })),
     ],
   ];
 
@@ -354,6 +360,11 @@ export function exportFinanceXlsx(ctx: ExportContext): Uint8Array {
         : '核验通过';
     const statusStyle = hasBlocker ? 6 : hasWarning ? 7 : 5;
 
+    const travel = inv.travelTicket;
+    const joinLegs = (key: 'number' | 'departure' | 'arrival' | 'date') =>
+      travel?.legs.map(l => l[key]).join(' / ') || '';
+    const info = [travel?.ticketNumber, travel?.passengerName, joinLegs('date') || travel?.travelDate,
+      joinLegs('number'), joinLegs('departure'), joinLegs('arrival')];
     s1Rows.push([
       { type: 'num', value: idx + 1, style: 10 },
       { type: 'str', value: inv.format.toUpperCase(), style: 0 },
@@ -374,6 +385,13 @@ export function exportFinanceXlsx(ctx: ExportContext): Uint8Array {
         style: 0,
       },
       { type: 'str', value: statusLabel, style: statusStyle },
+      ...info.map(value => ({ type: 'str' as const, value: value ?? '', style: 0 })),
+      ...[travel?.fareCents, travel?.fuelSurchargeCents, travel?.airportFeeCents,
+        travel?.otherTaxesCents, travel?.deductibleVatCents].map((amount): CellSpec => amount === undefined
+          ? { type: 'str', value: '', style: 0 }
+          : { type: 'num', value: Number(centsToYuan(amount)), style: 2 }),
+      { type: 'str', value: !travel ? '' : travel.vatSource === 'stated' ? '票面'
+        : travel.vatSource === 'manual' ? '手工核对' : travel.vatSource === 'estimated' ? '估算，请核对' : '待核对', style: 0 },
     ]);
   });
 
@@ -404,13 +422,16 @@ export function exportFinanceXlsx(ctx: ExportContext): Uint8Array {
     sumFormula('M', totalIncludedCents),
     { type: 'str', value: `已配对 ${pairing.pairedInvoiceIds.size} 份行程单`, style: 3 },
     { type: 'str', value: 'FapiaoDesk 离线校验', style: 5 },
+    ...Array.from({ length: 6 }, () => ({ type: 'str' as const, value: '', style: 3 })),
+    ...(['fareCents', 'fuelSurchargeCents', 'airportFeeCents', 'otherTaxesCents', 'deductibleVatCents'] as const)
+      .map((key, i) => sumFormula(colLetter(21 + i), selectedInvoices.reduce((sum, inv) => sum + (inv.travelTicket?.[key] ?? 0), 0))),
   ]);
 
   const sheet1Xml = buildWorksheetXml(
     pool,
     s1Rows,
-    [7, 8, 25, 13, 12, 28, 22, 26, 22, 30, 14, 12, 14, 22, 16],
-    { freezeHeaderRow: true, autoFilterCols: 15 },
+    [7, 8, 25, 13, 12, 28, 22, 26, 22, 30, 14, 12, 14, 22, 16, 26, 16, 26, 20, 24, 24, 14, 14, 25, 14, 22, 18],
+    { freezeHeaderRow: true, autoFilterCols: 27 },
   );
 
   // ---- Sheet 2: 分类汇总 ----
@@ -774,6 +795,7 @@ function truncateText(text: string, maxChars: number): string {
 function renderCoverPageStream(ctx: ExportContext, plan: ImpositionPlan): string {
   const ops: string[] = [];
   const genDate = ctx.generatedDate ?? new Date().toISOString().slice(0, 10);
+  const summary = reimbursementSummary(ctx.records, ctx.auditReport.blockerDocIds);
   const margin = Math.max(18, plan.config.bindingMarginMm + 4);
   const rightX = A4_WIDTH_MM - 14;
   const contentW = rightX - margin;
@@ -826,7 +848,7 @@ function renderCoverPageStream(ctx: ExportContext, plan: ImpositionPlan): string
     lineWidthPt: 1.0,
   });
   drawTextCjk(ops, '本次报销总金额（小写）', margin + 5, 84, 9, '0.42 0.40 0.37');
-  drawTextBoldAscii(ops, formatCNY(plan.totalClaimCents), margin + 5, 93, 18, '0.05 0.05 0.06');
+  drawTextCjk(ops, formatCNY(plan.totalClaimCents), margin + 5, 93, 14, '0.05 0.05 0.06');
   drawTextCjk(
     ops,
     `人民币大写：${centsToChineseUppercase(plan.totalClaimCents)}`,
@@ -837,7 +859,7 @@ function renderCoverPageStream(ctx: ExportContext, plan: ImpositionPlan): string
   );
   drawTextCjk(
     ops,
-    `有效发票 ${plan.totalInvoices} 张 · 配套行程单 ${plan.totalItineraries} 份 · 附后拼版 ${plan.sheets.length} 页 (${plan.config.layout.toUpperCase()})`,
+    `附件 ${summary.attachmentCount} 张，含发票 ${plan.totalInvoices} 张、配套行程单 ${plan.totalItineraries} 份`,
     margin + 66,
     94,
     8.5,
@@ -856,20 +878,15 @@ function renderCoverPageStream(ctx: ExportContext, plan: ImpositionPlan): string
   drawTextCjk(ops, '价税合计', margin + 144, y + 5.5, 8.5, '1 1 1');
   y += 8;
 
-  const selectedInvoices = ctx.records.filter((r) => r.kind === 'invoice' && r.selected);
-  for (const cat of ALL_CATEGORIES) {
-    const docs = selectedInvoices.filter((d) => d.category === cat);
-    const wSum = docs.reduce((s, d) => s + d.amountWithoutTaxCents, 0);
-    const tSum = docs.reduce((s, d) => s + d.taxAmountCents, 0);
-    const tot = docs.reduce((s, d) => s + d.totalAmountCents, 0);
+  for (const { key: cat, count, netCents: wSum, taxCents: tSum, grossCents: tot } of summary.categories) {
 
     drawRectMm(ops, margin, y, contentW, 8, {
       strokeRgb: '0.88 0.87 0.84',
-      fillRgb: docs.length > 0 ? '1 1 1' : '0.985 0.983 0.98',
+      fillRgb: count > 0 ? '1 1 1' : '0.985 0.983 0.98',
       lineWidthPt: 0.4,
     });
     drawTextCjk(ops, `${CATEGORY_META[cat].zh} (${CATEGORY_META[cat].shortEn})`, margin + 4, y + 5.5, 8.5);
-    drawTextBoldAscii(ops, String(docs.length), margin + 60, y + 5.5, 8.5);
+    drawTextBoldAscii(ops, String(count), margin + 60, y + 5.5, 8.5);
     drawTextBoldAscii(ops, formatCNY(wSum), margin + 84, y + 5.5, 8.5, '0.32 0.31 0.29');
     drawTextBoldAscii(ops, formatCNY(tSum), margin + 118, y + 5.5, 8.5, '0.32 0.31 0.29');
     drawTextBoldAscii(ops, formatCNY(tot), margin + 144, y + 5.5, 8.5);
@@ -878,7 +895,7 @@ function renderCoverPageStream(ctx: ExportContext, plan: ImpositionPlan): string
 
   // Audit Compliance Stamp
   y += 10;
-  const auditOk = ctx.auditReport.blockerCount === 0;
+  const auditOk = summary.selectedBlockers === 0;
   drawRectMm(ops, margin, y, contentW, 18, {
     strokeRgb: auditOk ? '0.08 0.50 0.24' : '0.78 0.12 0.12',
     fillRgb: auditOk ? '0.94 0.99 0.955' : '0.995 0.95 0.95',
@@ -887,8 +904,8 @@ function renderCoverPageStream(ctx: ExportContext, plan: ImpositionPlan): string
   drawTextCjk(
     ops,
     auditOk
-      ? '离线查重与税号核验结果：通过（0 重复报销 · 税号一致 · 价税勾稽完整）'
-      : `风控提醒：当前工作台检测到 ${ctx.auditReport.blockerCount} 项阻断异常（已排除出选中报销单）`,
+      ? '已选票据未发现阻断项'
+      : `已选票据中有 ${summary.selectedBlockers} 张需要核对，请检查报销清单。`,
     margin + 5,
     y + 7.5,
     9,
@@ -896,19 +913,25 @@ function renderCoverPageStream(ctx: ExportContext, plan: ImpositionPlan): string
   );
   drawTextCjk(
     ops,
-    '由 FapiaoDesk 本地离线生成 · 原始数电票 XML/OFD/PDF 未上传至任何外部服务器',
+    summary.hasEstimatedVat ? '部分客票税额按票价估算，报销前请核对票面税额。' : '请核对票据原件、金额和附件张数。',
     margin + 5,
     y + 13.8,
     8,
     '0.42 0.40 0.37',
   );
 
+  drawRectMm(ops, margin, 209, contentW, 40, { strokeRgb: '0.73 0.72 0.70', lineWidthPt: 0.5 });
+  drawTextCjk(ops, '票据粘贴处', margin + contentW / 2 - 9, 230, 10, '0.52 0.50 0.47');
+
   // Approval Signature Lines at Bottom
   const sigY = 258;
   drawLineMm(ops, margin, sigY, rightX, sigY, { strokeRgb: '0.84 0.83 0.79', lineWidthPt: 0.6 });
-  drawTextCjk(ops, '报销人签字：________________', margin, sigY + 10, 9);
-  drawTextCjk(ops, '部门审批：________________', margin + 62, sigY + 10, 9);
-  drawTextCjk(ops, '财务复核：________________', margin + 124, sigY + 10, 9);
+  for (const [index, label] of ['报销人签字', '部门审批', '财务审核'].entries()) {
+    const start = margin + index * contentW / 3;
+    drawTextCjk(ops, label, start, sigY + 10, 9);
+    drawLineMm(ops, start + 18, sigY + 11, start + contentW / 3 - 5, sigY + 11,
+      { strokeRgb: '0.45 0.44 0.43', lineWidthPt: 0.5 });
+  }
 
   drawTextBoldAscii(ops, 'FapiaoDesk Cover · Page 1', margin, 287, 7.5, '0.52 0.50 0.47');
   return ops.join('\n');
@@ -1013,7 +1036,7 @@ function renderVoucherSlot(ops: string[], slot: ImpositionSlot, compact: boolean
   drawTextCjk(
     ops,
     doc.invoiceTypeLabel || '电子发票（普通发票）',
-    headerCenterX - (compact ? 18 : 28),
+    headerCenterX - (doc.invoiceTypeLabel?.length ?? 10) * titleSize * 25.4 / 144,
     y + (compact ? 8 : 11),
     titleSize,
     '0.78 0.12 0.12',
@@ -1027,12 +1050,14 @@ function renderVoucherSlot(ops: string[], slot: ImpositionSlot, compact: boolean
     lineWidthPt: 0.4,
   });
 
-  // Official Tax Supervision Oval Seal (inlaid safely above date line, ZERO overlap & ZERO clipping!)
-  const sealCx = x + w - (compact ? 14 : 20);
-  const sealCy = y + (compact ? 7.2 : 9.4);
-  drawCircleMm(ops, sealCx, sealCy, compact ? 6.8 : 9.8, compact ? 3.9 : 5.4, '0.78 0.12 0.12', 0.9);
-  drawCircleMm(ops, sealCx, sealCy, compact ? 5.9 : 8.6, compact ? 3.2 : 4.5, '0.78 0.12 0.12', 0.35);
-  drawTextCjk(ops, '监制章', sealCx - (compact ? 4.2 : 5.2), sealCy + 1.2, compact ? 5.0 : 6.4, '0.78 0.12 0.12');
+  // Travel summaries are internal references. The matching original stays in the finance ZIP.
+  if (!doc.travelTicket) {
+    const sealCx = x + w - (compact ? 14 : 20);
+    const sealCy = y + (compact ? 7.2 : 9.4);
+    drawCircleMm(ops, sealCx, sealCy, compact ? 6.8 : 9.8, compact ? 3.9 : 5.4, '0.78 0.12 0.12', 0.9);
+    drawCircleMm(ops, sealCx, sealCy, compact ? 5.9 : 8.6, compact ? 3.2 : 4.5, '0.78 0.12 0.12', 0.35);
+    drawTextCjk(ops, '监制章', sealCx - (compact ? 4.2 : 5.2), sealCy + 1.2, compact ? 5.0 : 6.4, '0.78 0.12 0.12');
+  }
 
   // Top-left metadata: Invoice Number & Issue Date
   drawTextCjk(ops, `发票号码：`, x + 3.5, y + (compact ? 16.5 : 21), smallSize, '0.45 0.43 0.40');
@@ -1074,14 +1099,18 @@ function renderVoucherSlot(ops: string[], slot: ImpositionSlot, compact: boolean
 
   drawTextCjk(
     ops,
-    truncateText(doc.itemSummary, compact ? 20 : 42),
+    truncateText(doc.travelTicket
+      ? doc.travelTicket.legs.map(l => [l.number, l.departure, l.arrival].join(' ')).join(' / ') || doc.invoiceTypeLabel || doc.itemSummary
+      : doc.itemSummary, Math.floor(mmToPt(w - (compact ? 44 : 64)) / bodySize)),
     x + 5,
     itemY + (compact ? 12 : 15),
     bodySize,
   );
   drawTextCjk(
     ops,
-    `分类：${CATEGORY_META[doc.category].zh}   格式：${doc.format.toUpperCase()}`,
+    doc.travelTicket
+      ? truncateText([doc.travelTicket.passengerName, doc.travelTicket.travelDate, doc.travelTicket.ticketNumber].filter(Boolean).join(' '), compact ? 23 : 47)
+      : `分类：${CATEGORY_META[doc.category].zh}   格式：${doc.format.toUpperCase()}`,
     x + 5,
     itemY + (compact ? 18 : 22),
     smallSize,
@@ -1117,7 +1146,7 @@ function renderVoucherSlot(ops: string[], slot: ImpositionSlot, compact: boolean
   // Footer verification tag
   drawTextCjk(
     ops,
-    slot.pairedPartnerId
+    doc.travelTicket ? `报销摘要，原件另附 · ${truncateText(doc.fileName, compact ? 18 : 38)}` : slot.pairedPartnerId
       ? `✓ 已自动关联同页行程单 · 源文件：${truncateText(doc.fileName, compact ? 18 : 38)}`
       : `✓ FapiaoDesk 离线无损拼版 · 源文件：${truncateText(doc.fileName, compact ? 20 : 42)}`,
     x + 3.5,
@@ -1302,6 +1331,11 @@ export function buildPdfFromPageStreams(pageStreams: string[]): Uint8Array {
     cursor += chunk.length;
   }
   return finalPdf;
+}
+
+export function exportCoverPdf(ctx: ExportContext, config: ImpositionConfig): Uint8Array {
+  const plan = buildImpositionPlan(ctx.records, { ...config, batchTitle: ctx.batchTitle ?? config.batchTitle }, ctx.pairing);
+  return buildPdfFromPageStreams([renderCoverPageStream(ctx, plan)]);
 }
 
 /**

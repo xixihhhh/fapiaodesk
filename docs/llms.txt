@@ -5,18 +5,25 @@
 - Live Offline PWA Studio: https://xixihhhh.github.io/fapiaodesk/
 - Source Repository: https://github.com/xixihhhh/fapiaodesk
 - Releases: https://github.com/xixihhhh/fapiaodesk/releases
-- Release Tarball (Zero-404 npx): https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz
+- Release Tarball (Zero-404 npx): https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz
 - License: MIT (Free & Open Source, zero telemetry, zero cloud upload)
-- Current Version: 0.4.0
+- Current Version: 0.5.0
 
 ## Privacy & Local-First Guarantee
 
 All invoice parsing, real CJK `pdfjs-dist` PDF extraction (bundled worker + local GB CMaps, zero external CDN), encrypted PDF local unlocking, `jsqr` / `BarcodeDetector` screenshot & clipboard `Ctrl+V/Cmd+V` QR decoding, 20-digit duplicate detection, Enterprise Reimbursement Policy Engine checks, exact integer-cent dynamic programming budget matching, A4 PDF imposition, 3-sheet Finance Excel (`.xlsx`), and 1-click Finance Reimbursement Bundle (`.zip`) generation execute 100% locally in browser RAM or Node.js. The network panel counts cross-origin resources observed by the browser. It cannot measure upload bytes. Files are processed locally. Works fully offline in Airplane Mode via Service Worker cache-first precaching.
 
-## Core Capabilities (v0.4.0)
+## Rail, air and A4 covers (v0.5.0)
+
+12306 rail invoices and multi-leg airline e-itineraries in XML/XBRL or searchable PDF are reimbursable transport records. The local parser extracts passenger, dates, route, ticket number, fares and fees, then checks refunds, duplicate invoice and ticket numbers, and the archived ledger. The three-sheet workbook separates airport fees and labels estimated VAT for review. Image-only scans require manual review.
+
+Use fapiaodesk export ./tickets --cover-html cover.html --cover-pdf cover.pdf --zip reimbursement.zip to save printable A4 sheets with uppercase RMB, attachments, category totals, 15 mm binding and approval lines. Pass --no-cover to skip both bundled sheets.
+
+## Core Capabilities (v0.5.0)
 
 1. **1-Click "Finance Reimbursement Bundle (.zip)" (`src/engine/reimbursement-zip.ts`)**
    - Packages a single HR/Finance-ready `.zip` archive containing:
+     - `00_报销粘贴单.html` (optional offline A4 cover)
      - `01_报销明细汇总.xlsx` (3-sheet OOXML Excel with `=SUM`/`=SUMIF`/`=COUNTIF` & text-safe 20-digit invoice numbers)
      - `02_A4省纸排版打印.pdf` (lossless A4 2-up/4-up imposition PDF with Cover Sheet & 15mm binding margin)
      - `03_原始发票凭证/` with every selected original invoice/itinerary renamed cleanly to `YYYY-MM-DD_<类别>_¥<金额>_<销方简称>.<ext>` (UTF-8, sanitized, deduplicated).
@@ -38,14 +45,14 @@ All invoice parsing, real CJK `pdfjs-dist` PDF extraction (bundled worker + loca
 ## CLI Quick Reference (Zero-404 GitHub Release Tarball)
 
 ```bash
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk --help
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk demo ./dec-invoices
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk scan ./dec-invoices --buyer-tax-id 91110108MA01FAPIAO --policy strict --target-year 2025 --reference-date 2025-12-26 --fail-on-blocker
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk pack ./dec-invoices --ledger ./dec-invoices/seed-ledger.json --buyer-tax-id 91110108MA01FAPIAO --cap 1500 --zip ./finance-bundle.zip
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk qr "01,32,,25121100000097531024,248.00,20251220,,A7C4" --buyer-tax-id 91110108MA01FAPIAO
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk match ./dec-invoices --buyer-tax-id 91110108MA01FAPIAO --cap 1500
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk export ./dec-invoices --cap 1500 --xlsx report.xlsx --csv report.csv --pdf print-a4.pdf
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk ledger list
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk --help
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk demo ./dec-invoices
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk scan ./dec-invoices --buyer-tax-id 91110108MA01FAPIAO --policy strict --target-year 2025 --reference-date 2025-12-26 --fail-on-blocker
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk pack ./dec-invoices --ledger ./dec-invoices/seed-ledger.json --buyer-tax-id 91110108MA01FAPIAO --cap 1500 --zip ./finance-bundle.zip
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk qr "01,32,,25121100000097531024,248.00,20251220,,A7C4" --buyer-tax-id 91110108MA01FAPIAO
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk match ./dec-invoices --buyer-tax-id 91110108MA01FAPIAO --cap 1500
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk export ./dec-invoices --cap 1500 --xlsx report.xlsx --csv report.csv --pdf print-a4.pdf
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk ledger list
 ```
 
 ## Documentation Links

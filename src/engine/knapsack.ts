@@ -1,3 +1,4 @@
+import { blockedTravel } from './travel-tickets.js';
 import {
   type BudgetMatchOptions,
   type BudgetMatchResult,
@@ -49,7 +50,7 @@ export function matchBudget(
   const freeItems: CandidateItem[] = [];
 
   for (const r of records) {
-    if (r.kind !== 'invoice') continue;
+    if (r.kind !== 'invoice' || blockedTravel(r)) continue;
     if (r.totalAmountCents <= 0) continue;
     if (exclude.has(r.id)) continue;
     if (allowedCats && !allowedCats.has(r.category)) continue;

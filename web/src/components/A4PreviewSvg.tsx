@@ -1,5 +1,4 @@
 import {
-  ALL_CATEGORIES,
   CATEGORY_META,
   type AuditReport,
   type CompanyProfile,
@@ -9,6 +8,7 @@ import {
   type ImpositionSlot,
   type InvoiceRecord,
 } from '@engine/types';
+import { reimbursementSummary } from '@engine/cover';
 import { centsToChineseUppercase, formatCNY } from '@engine/money';
 import { A4_HEIGHT_MM, A4_WIDTH_MM } from '@engine/imposition';
 
@@ -247,7 +247,7 @@ function renderSlotSvg(slot: ImpositionSlot, compact: boolean) {
       />
 
       {/* Official Tax Supervision Oval Seal — cleanly above date line, ZERO overlap & ZERO clipping! */}
-      <g opacity={0.92}>
+      {!doc.travelTicket && <g opacity={0.92}>
         <ellipse
           cx={sealCx}
           cy={sealCy}
@@ -277,7 +277,7 @@ function renderSlotSvg(slot: ImpositionSlot, compact: boolean) {
         >
           税务监制章
         </text>
-      </g>
+      </g>}
 
       {/* Invoice Number & Date — clearly below title rule and oval seal */}
       <text x={x + 3} y={y + (compact ? 15.8 : 20.8)} fontSize={compact ? 2.7 : 3.6} fill="#52504A">
@@ -369,10 +369,11 @@ function renderSlotSvg(slot: ImpositionSlot, compact: boolean) {
       </text>
 
       <text x={x + 4.5} y={itemY + (compact ? 10.5 : 14)} fontSize={compact ? 2.9 : 4.0} fontWeight={600} fill="#0C0C0E">
-        {trunc(doc.itemSummary, compact ? 18 : 34)}
+        {trunc(doc.travelTicket?.legs.map(l => [l.number, l.departure, l.arrival].join(' ')).join(' / ') || doc.itemSummary, compact ? 13 : 28)}
       </text>
       <text x={x + 4.5} y={itemY + (compact ? 16 : 21)} fontSize={compact ? 2.5 : 3.3} fill="#7D7A70">
-        {`${CATEGORY_META[doc.category].zh} · ${doc.format.toUpperCase()}${doc.taxRate ? ` · 税率 ${doc.taxRate}` : ''}`}
+        {doc.travelTicket ? trunc([doc.travelTicket.passengerName, doc.travelTicket.travelDate, doc.travelTicket.ticketNumber].join(' '), compact ? 24 : 46)
+          : `${CATEGORY_META[doc.category].zh} · ${doc.format.toUpperCase()}${doc.taxRate ? ` · 税率 ${doc.taxRate}` : ''}`}
       </text>
       <text
         x={x + w - (compact ? 20 : 34)}
@@ -433,7 +434,7 @@ function renderSlotSvg(slot: ImpositionSlot, compact: boolean) {
         fontWeight={slot.pairedPartnerId ? 600 : 400}
         fill={slot.pairedPartnerId ? '#15803D' : '#7D7A70'}
       >
-        {slot.pairedPartnerId
+        {doc.travelTicket ? `报销摘要，原件另附 · ${trunc(doc.fileName, compact ? 15 : 34)}` : slot.pairedPartnerId
           ? `✓ 已配对行程单（紧邻本页下方） · ${trunc(doc.fileName, compact ? 16 : 34)}`
           : `✓ 安全距 ${Math.round(contentBox.x - outerBox.x)}mm 防裁红章 · ${trunc(doc.fileName, compact ? 18 : 38)}`}
       </text>
@@ -574,7 +575,7 @@ function renderCoverSvg(
   const margin = Math.max(18, config.bindingMarginMm + 4);
   const rightX = A4_WIDTH_MM - 14;
   const contentW = rightX - margin;
-  const selectedInvoices = records.filter((r) => r.kind === 'invoice' && r.selected);
+  const summary = reimbursementSummary(records, auditReport.blockerDocIds);
 
   return (
     <>
@@ -623,7 +624,7 @@ function renderCoverSvg(
         {`纳税人识别号：${companyProfile.taxId || '—'}`}
       </text>
       <text x={margin + 4} y={67} fontSize={3.8} fill="#52504A">
-        {`报销人：${companyProfile.claimantName}   部门：${companyProfile.department}`}
+        {`报销人：${companyProfile.claimantName}   部门：${companyProfile.department}   制单日期：${new Date().toISOString().slice(0, 10)}`}
       </text>
 
       <rect x={margin} y={77} width={contentW} height={25} fill="#FFFFFF" stroke="#0C0C0E" strokeWidth={0.65} />
@@ -637,7 +638,7 @@ function renderCoverSvg(
         {`大写：${centsToChineseUppercase(plan.totalClaimCents)}`}
       </text>
       <text x={margin + 66} y={96} fontSize={3.8} fill="#52504A">
-        {`有效发票 ${plan.totalInvoices} 张 · 配套行程单 ${plan.totalItineraries} 份 · 附后拼版 ${plan.sheets.length} 页`}
+        {`附件 ${summary.attachmentCount} 张，含发票 ${plan.totalInvoices} 张、配套行程单 ${plan.totalItineraries} 份`}
       </text>
 
       <text x={margin} y={115} fontSize={5} fontWeight={700} fill="#0C0C0E">
@@ -650,18 +651,16 @@ function renderCoverSvg(
       <text x={margin + 68} y={124.4} fontSize={3.8} fontWeight={600} fill="#FFFFFF">
         张数
       </text>
-      <text x={margin + 100} y={124.4} fontSize={3.8} fontWeight={600} fill="#FFFFFF">
+      <text x={margin + 119} y={124.4} fontSize={3.8} fontWeight={600} fill="#FFFFFF">税额</text>
+      <text x={margin + 86} y={124.4} fontSize={3.8} fontWeight={600} fill="#FFFFFF">
         不含税金额
       </text>
       <text x={rightX - 4} y={124.4} textAnchor="end" fontSize={3.8} fontWeight={600} fill="#FFFFFF">
         价税合计
       </text>
 
-      {ALL_CATEGORIES.map((cat, idx) => {
+      {summary.categories.map(({ key: cat, count, netCents: wSum, grossCents: tot, taxCents }, idx) => {
         const y = 127 + idx * 9;
-        const docs = selectedInvoices.filter((d) => d.category === cat);
-        const wSum = docs.reduce((s, d) => s + d.amountWithoutTaxCents, 0);
-        const tot = docs.reduce((s, d) => s + d.totalAmountCents, 0);
         return (
           <g key={cat}>
             <rect
@@ -669,7 +668,7 @@ function renderCoverSvg(
               y={y}
               width={contentW}
               height={9}
-              fill={docs.length > 0 ? '#FFFFFF' : '#FAF9F5'}
+              fill={count > 0 ? '#FFFFFF' : '#FAF9F5'}
               stroke="#EAE8E0"
               strokeWidth={0.35}
             />
@@ -677,9 +676,12 @@ function renderCoverSvg(
               {`${CATEGORY_META[cat].zh} (${CATEGORY_META[cat].shortEn})`}
             </text>
             <text x={margin + 70} y={y + 6} fontSize={3.9} fontFamily="monospace" fill="#0C0C0E">
-              {docs.length}
+              {count}
             </text>
-            <text x={margin + 100} y={y + 6} fontSize={3.9} fontFamily="monospace" fill="#52504A">
+            <text x={margin + 119} y={y + 6} fontSize={3.9} fontFamily="monospace" fill="#52504A">
+              {formatCNY(taxCents)}
+            </text>
+            <text x={margin + 86} y={y + 6} fontSize={3.9} fontFamily="monospace" fill="#52504A">
               {formatCNY(wSum)}
             </text>
             <text
@@ -703,8 +705,8 @@ function renderCoverSvg(
         y={192}
         width={contentW}
         height={18}
-        fill={auditReport.blockerCount === 0 ? '#F0FDF4' : '#FEF2F2'}
-        stroke={auditReport.blockerCount === 0 ? '#15803D' : '#C81E1E'}
+        fill={summary.selectedBlockers === 0 ? '#F0FDF4' : '#FEF2F2'}
+        stroke={summary.selectedBlockers === 0 ? '#15803D' : '#C81E1E'}
         strokeWidth={0.5}
       />
       <text
@@ -712,16 +714,18 @@ function renderCoverSvg(
         y={200}
         fontSize={4.1}
         fontWeight={700}
-        fill={auditReport.blockerCount === 0 ? '#15803D' : '#C81E1E'}
+        fill={summary.selectedBlockers === 0 ? '#15803D' : '#C81E1E'}
       >
-        {auditReport.blockerCount === 0
-          ? '✓ 离线查重与税号核验通过：0 跨月重复 · 抬头税号一致'
-          : `▲ 工作台拦截 ${auditReport.blockerCount} 项风控异常票（已自动排除出本次拼版）`}
+        {summary.selectedBlockers === 0
+          ? '已选票据未发现阻断项'
+          : `已选票据中有 ${summary.selectedBlockers} 张需要核对，请检查报销清单。`}
       </text>
       <text x={margin + 5} y={206.5} fontSize={3.4} fill="#52504A">
-        FapiaoDesk 100% 本地离线生成 · 敏感财务文件零云端上传
+        {summary.hasEstimatedVat ? '部分客票税额按票价估算，报销前请核对票面税额。' : '请核对票据原件、金额和附件张数。'}
       </text>
 
+      <rect x={margin} y={218} width={contentW} height={35} fill="none" stroke="#C9C6B9" strokeDasharray="2 2" strokeWidth={0.35} />
+      <text x={margin + contentW / 2} y={237} textAnchor="middle" fontSize={4} fill="#76746D">票据粘贴处</text>
       {/* Signature lines */}
       <line x1={margin} y1={260} x2={rightX} y2={260} stroke="#DFDDD4" strokeWidth={0.4} />
       <text x={margin} y={270} fontSize={4.0} fill="#52504A">
@@ -731,7 +735,7 @@ function renderCoverSvg(
         部门审批：_____________
       </text>
       <text x={margin + 120} y={270} fontSize={4.0} fill="#52504A">
-        财务复核：_____________
+        财务审核：_____________
       </text>
     </>
   );

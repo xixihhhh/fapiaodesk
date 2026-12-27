@@ -1203,6 +1203,17 @@ button {
   line-height: 1.3;
 }
 
+.fd-ticket {
+  margin-top: 5px;
+  max-width: 280px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.fd-ticket summary { cursor: pointer; font-weight: 600; }
+.fd-cover-download { display: flex; flex-wrap: wrap; gap: 6px; }
+.fd-cover-download .fd-btn { flex: 1 1 104px; min-width: 0; padding-inline: 6px; }
 .fd-cell-sub {
   font-size: 11px;
   color: var(--ink-muted);

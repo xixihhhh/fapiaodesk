@@ -7,6 +7,7 @@ import {
   type ItineraryRouteItem,
   type SourceFormat,
 } from './types.js';
+import { parseTravelTicket } from './travel-tickets.js';
 import { parseMoneyLoose, sumCents, yuanToCents } from './money.js';
 import { PdfPasswordError, isPdfPasswordError } from './pdf-errors.js';
 
@@ -195,6 +196,13 @@ export function parseInvoiceXml(xmlInput: string | Uint8Array, fileName = 'invoi
   const xml = typeof xmlInput === 'string' ? xmlInput : decodeTextSmart(xmlInput);
   const warnings: string[] = [];
 
+  const travel = parseTravelTicket(xml, 'xml', decodeXmlEntities);
+  if (travel) {
+    return {
+      record: { ...travel, id: makeDocId('xml'), fileName, format: 'xml' },
+      warnings: travel.parseWarnings ?? [], detectedFormat: 'xml',
+    };
+  }
   const headerBlock = extractTag(xml, ['Header', 'EInvoiceHeader']) ?? xml;
   const taxSupBlock = extractTag(xml, ['TaxSupervisionInfo', 'TaxSupervision']) ?? xml;
   const basicBlock = extractTag(xml, ['BasicInformation', 'BasicInfo']) ?? xml;
@@ -798,6 +806,15 @@ export function parsePdfDocument(bytes: Uint8Array, fileName = 'document.pdf'): 
 export function parsePdfText(text: string, fileName = 'document.pdf'): ParseResult {
   const warnings: string[] = [];
   const normalizedText = text.replace(/\r\n/g, '\n');
+
+  // Flight e-receipts contain 行程单 but are themselves reimbursable invoices.
+  const travel = parseTravelTicket(normalizedText, 'pdf', decodeXmlEntities);
+  if (travel) {
+    return {
+      record: { ...travel, id: makeDocId('pdf'), fileName, format: 'pdf' },
+      warnings: travel.parseWarnings ?? [], detectedFormat: 'pdf',
+    };
+  }
 
   const isItinerary =
     /行程报销单|行程单|滴滴出行-行程|高德打车.*行程|曹操出行.*行程|打车行程明细|共\s*\d+\s*笔行程|起止日期/.test(

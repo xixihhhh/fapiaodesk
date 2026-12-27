@@ -22,6 +22,9 @@ export type AuditIssueCode =
   | 'AMOUNT_MATH_MISMATCH'
   | 'NEGATIVE_RED_INVOICE'
   | 'INVALID_INVOICE_NUMBER'
+  | 'TRAVEL_TICKET_CANCELLED'
+  | 'TRAVEL_TICKET_INCOMPLETE'
+  | 'TRAVEL_VAT_REVIEW'
   | 'STALE_INVOICE_DATE'
   | 'CROSS_YEAR_INVOICE'
   | 'CATEGORY_SINGLE_CAP_EXCEEDED'
@@ -63,6 +66,33 @@ export interface InvoiceLineItem {
   taxAmountCents: number;
 }
 
+export interface TravelLeg {
+  number: string;
+  departure: string;
+  arrival: string;
+  date: string;
+  time?: string;
+}
+
+export interface TravelTicket {
+  kind: 'rail' | 'flight';
+  ticketNumber: string;
+  passengerName: string;
+  travelDate: string;
+  trainNumber?: string;
+  flightNumber?: string;
+  departureStation: string;
+  arrivalStation: string;
+  legs: TravelLeg[];
+  fareCents: number;
+  fuelSurchargeCents: number;
+  airportFeeCents: number;
+  otherTaxesCents: number;
+  deductibleVatCents: number;
+  vatSource: 'stated' | 'estimated' | 'manual' | 'unavailable';
+  status: 'valid' | 'voided' | 'refunded';
+}
+
 export interface InvoiceRecord {
   id: string;
   fileName: string;
@@ -91,6 +121,9 @@ export interface InvoiceRecord {
   invoiceTypeLabel?: string;
   remark?: string;
   itinerary?: ItineraryDetails;
+  travelTicket?: TravelTicket;
+  /** Welcome data is replaced when actual documents are imported. */
+  example?: boolean;
   /** Included in active reimbursement submission */
   selected: boolean;
   /** Manually reviewed / confirmed by user */
@@ -102,6 +135,7 @@ export interface InvoiceRecord {
 
 export interface LedgerEntry {
   key: string;
+  travelTicketKey?: string;
   invoiceNumber: string;
   invoiceCode?: string;
   totalAmountCents: number;
@@ -329,5 +363,5 @@ export const DEFAULT_IMPOSITION_CONFIG: ImpositionConfig = {
   showHeaderFooter: true,
   keepPairedAdjacent: true,
   includeCoverSheet: true,
-  batchTitle: '2025年12月 差旅与日常费用报销单',
+  batchTitle: '费用报销粘贴单',
 };

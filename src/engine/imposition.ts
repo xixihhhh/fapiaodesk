@@ -1,3 +1,4 @@
+import { blockedTravel } from './travel-tickets.js';
 import {
   type CircleMm,
   type ImpositionConfig,
@@ -39,7 +40,7 @@ export function buildImpositionPlan(
   config: ImpositionConfig,
   pairing?: PairingResult,
 ): ImpositionPlan {
-  const selectedDocs = records.filter((r) => r.selected);
+  const selectedDocs = records.filter((r) => r.selected && !blockedTravel(r));
   const pairResult = pairing ?? pairItineraries(selectedDocs);
 
   // Order vouchers: paired invoice immediately followed by its paired itinerary!

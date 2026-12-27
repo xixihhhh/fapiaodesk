@@ -59,7 +59,9 @@ import {
 } from '@engine/dedup';
 import { matchBudget } from '@engine/knapsack';
 import { buildImpositionPlan } from '@engine/imposition';
-import { exportFinanceCsv, exportFinanceXlsx, exportImposedA4Pdf } from '@engine/export';
+import { exportCoverHtml } from '@engine/cover';
+import { blockedTravel } from '@engine/travel-tickets';
+import { exportCoverPdf, exportFinanceCsv, exportFinanceXlsx, exportImposedA4Pdf } from '@engine/export';
 import {
   normalizeReimbursementPolicy,
   type ReimbursementPolicy,
@@ -71,6 +73,7 @@ import {
 import { buildRealisticDemoBatch } from '@engine/samples';
 import {
   getActiveProfile,
+  profileForBatch,
   normalizeProfileStore,
   switchActiveProfile,
   type ProfileStoreState,
@@ -171,7 +174,7 @@ function initState() {
   const initialOriginalFiles = new Map<string, OriginalVoucherSource>();
   if (savedRecords && savedRecords.length > 0) {
     for (const r of savedRecords) {
-      const match = demoBytesByFileName.get(r.fileName);
+      const match = r.example && demoBytesByFileName.get(r.fileName);
       if (match) initialOriginalFiles.set(r.id, match);
     }
     return {
@@ -187,7 +190,7 @@ function initState() {
     if (match) initialOriginalFiles.set(r.id, match);
   }
   return {
-    records: demo.parsedRecords,
+    records: demo.parsedRecords.map(r => ({ ...r, example: true })),
     ledger: savedLedger && savedLedger.length > 0 ? savedLedger : demo.seedHistoryLedger,
     profileStore,
     initialOriginalFiles,
@@ -214,7 +217,7 @@ export default function App() {
   const [records, setRecords] = useState<InvoiceRecord[]>(initial.records);
   const [historyLedger, setHistoryLedger] = useState<LedgerEntry[]>(initial.ledger);
   const [profileStore, setProfileStore] = useState<ProfileStoreState>(initial.profileStore);
-  const companyProfile = useMemo(() => getActiveProfile(profileStore), [profileStore]);
+  const companyProfile = useMemo(() => profileForBatch(profileStore, records), [profileStore, records]);
   const [policy, setPolicy] = useState<ReimbursementPolicy>(() =>
     normalizeReimbursementPolicy(safeLoadJson<ReimbursementPolicy>(STORAGE_KEYS.policy)),
   );
@@ -387,8 +390,8 @@ export default function App() {
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.profileStore, JSON.stringify(profileStore));
-    localStorage.setItem(STORAGE_KEYS.profile, JSON.stringify(companyProfile));
-  }, [profileStore, companyProfile]);
+    localStorage.setItem(STORAGE_KEYS.profile, JSON.stringify(getActiveProfile(profileStore)));
+  }, [profileStore]);
 
   // Listen for PWA beforeinstallprompt, appinstalled, and SW ready state
   useEffect(() => {
@@ -444,7 +447,8 @@ export default function App() {
   }, [capCents]);
 
   // Core deterministic engine pipelines (memoized)
-  const referenceDate = '2025-12-26';
+  const today = new Date().toISOString().slice(0, 10);
+  const referenceDate = records.length && records.every(r => r.example) ? '2025-12-26' : today;
   const pairing = useMemo(() => pairItineraries(records), [records]);
 
   const auditReport = useMemo(
@@ -456,7 +460,7 @@ export default function App() {
         policy,
         referenceDate,
       }),
-    [records, companyProfile, historyLedger, pairing, policy],
+    [records, companyProfile, historyLedger, pairing, policy, referenceDate],
   );
 
   const pinnedIds = useMemo(
@@ -515,6 +519,7 @@ export default function App() {
         r.sellerName.toLowerCase().includes(q) ||
         r.buyerName.toLowerCase().includes(q) ||
         r.itemSummary.toLowerCase().includes(q) ||
+        r.travelTicket?.ticketNumber.toLowerCase().includes(q) ||
         r.fileName.toLowerCase().includes(q)
       );
     });
@@ -571,14 +576,14 @@ export default function App() {
     (imported: InvoiceRecord[]) => {
       if (imported.length === 0) return;
       setRecords((prev) => {
-        const next = [...imported, ...prev];
+        const next = [...prev.filter(r => !r.example), ...imported];
         const nextPairing = pairItineraries(next);
         const nextAudit = auditBatch(next, {
-          companyProfile,
+          companyProfile: profileForBatch(profileStore, next),
           historyLedger,
           pairing: nextPairing,
           policy,
-          referenceDate,
+          referenceDate: today,
         });
         return next.map((r) =>
           imported.some((p) => p.id === r.id) && nextAudit.blockerDocIds.has(r.id)
@@ -593,14 +598,14 @@ export default function App() {
           : `Imported ${imported.length} invoice(s) via QR quick-scan & re-audited`,
       );
     },
-    [companyProfile, historyLedger, lang, showToast],
+    [profileStore, historyLedger, lang, showToast, policy, today],
   );
 
   const handleExportFullBackup = useCallback(() => {
     const json = serializeBackup({
       ledger: historyLedger,
       profileStore,
-      appVersion: '0.4.0',
+      appVersion: '0.5.0',
     });
     downloadBlob(
       new TextEncoder().encode(json),
@@ -650,7 +655,7 @@ export default function App() {
       if (match) nextOrig.set(r.id, match);
     }
     originalFilesRef.current = nextOrig;
-    setRecords(demo.parsedRecords);
+    setRecords(demo.parsedRecords.map(r => ({ ...r, example: true })));
     setHistoryLedger((prev) => mergeLedgerEntries(prev, demo.seedHistoryLedger));
     setProfileStore((prev) => {
       const bj = prev.profiles.find((p) => p.taxId === demo.companyProfile.taxId);
@@ -670,24 +675,27 @@ export default function App() {
     (parsed: InvoiceRecord[]) => {
       if (parsed.length === 0) return;
       setRecords((prev) => {
-        const next = [...parsed, ...prev];
+        // Preserve the original claim as the first occurrence on a second import.
+        const next = [...prev.filter(r => !r.example), ...parsed];
         const nextPairing = pairItineraries(next);
         const nextAudit = auditBatch(next, {
-          companyProfile,
+          companyProfile: profileForBatch(profileStore, next),
           historyLedger,
           pairing: nextPairing,
           policy,
-          referenceDate,
+          referenceDate: today,
         });
         return next.map((r) =>
-          parsed.some((p) => p.id === r.id) && nextAudit.blockerDocIds.has(r.id)
+          (parsed.some((p) => p.id === r.id) && nextAudit.blockerDocIds.has(r.id))
+            || nextAudit.issuesByDocId[r.id]?.some(issue => issue.code === 'TRAVEL_TICKET_CANCELLED')
             ? { ...r, selected: false }
             : r,
         );
       });
       setAppliedRank(null);
+      setPreviewPageIndex(0);
     },
-    [companyProfile, historyLedger],
+    [profileStore, historyLedger, policy, today],
   );
 
   const handleImportFiles = useCallback(
@@ -772,8 +780,8 @@ export default function App() {
         } else {
           showToast(
             lang === 'zh'
-              ? `未能识别文件：${failed.join(', ')}（支持 .xml / .ofd / .pdf 或清晰的发票二维码截图 PNG/JPG/WebP）`
-              : `Could not parse: ${failed.join(', ')} (expected .xml / .ofd / .pdf or clear invoice QR PNG/JPG/WebP)`,
+              ? `未能识别文件：${failed.join(', ')}（支持 .xml / .xbrl / .ofd / .pdf 或清晰的发票二维码截图 PNG/JPG/WebP）`
+              : `Could not parse: ${failed.join(', ')} (expected .xml / .xbrl / .ofd / .pdf or clear invoice QR PNG/JPG/WebP)`,
           );
         }
       }
@@ -950,6 +958,13 @@ export default function App() {
     );
     showToast(lang === 'zh' ? '已导出财务 3 表 Excel (.xlsx，含 SUM/SUMIF 公式)' : 'Exported 3-sheet Finance Excel (.xlsx)');
   }, [auditReport, companyProfile, impConfig.batchTitle, lang, pairing, records, showToast]);
+
+  const handleCover = (format: 'html' | 'pdf') => {
+    const ctx = { records, companyProfile, auditReport, pairing, batchTitle: impConfig.batchTitle };
+    const bytes = format === 'pdf' ? exportCoverPdf(ctx, impConfig)
+      : new TextEncoder().encode(exportCoverHtml(ctx, impConfig.bindingMarginMm));
+    downloadBlob(bytes, 'FapiaoDesk_报销粘贴单.' + format, format === 'pdf' ? 'application/pdf' : 'text/html;charset=utf-8');
+  };
 
   const handleExportPdf = useCallback(() => {
     const { pdfBytes, pageCount } = exportImposedA4Pdf(
@@ -1141,7 +1156,7 @@ export default function App() {
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".xml,.ofd,.pdf,image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+        accept=".xml,.xbrl,.ofd,.pdf,image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
         style={{ display: 'none' }}
         onChange={(e) => {
           if (e.target.files) void handleImportFiles(e.target.files);
@@ -1249,7 +1264,7 @@ export default function App() {
             >
               <Building2 size={13} style={{ flexShrink: 0 }} />
               <span className="fd-profile-trigger-label">
-                {companyProfile.alias || companyProfile.companyName}
+                {companyProfile.alias || companyProfile.companyName || (lang === 'zh' ? '设置抬头' : 'Set buyer')}
               </span>
               <ChevronDown size={11.5} style={{ flexShrink: 0, opacity: 0.7 }} />
             </button>
@@ -1425,8 +1440,10 @@ export default function App() {
           <div className="fd-kpi-sub">
             {auditReport.blockerCount > 0
               ? lang === 'zh'
-                ? `${auditReport.duplicateCount} 跨月重复 · ${auditReport.taxMismatchCount} 抬头税号不符 (${formatCNY(auditReport.blockedTotalCents)} 已拦截)`
+                ? `${auditReport.duplicateCount} 条重复 · ${auditReport.taxMismatchCount} 抬头税号不符 (${formatCNY(auditReport.blockedTotalCents)} 已拦截)`
                 : `${auditReport.duplicateCount} duplicate · ${auditReport.taxMismatchCount} tax-ID mismatch (${formatCNY(auditReport.blockedTotalCents)} held)`
+              : companyProfile !== getActiveProfile(profileStore)
+                ? (lang === 'zh' ? '已从票据读取抬头，请核对' : 'Check buyer details read from the invoice')
               : lang === 'zh'
                 ? `税号 ${companyProfile.taxId} 全部核验一致`
                 : `All verified against ${companyProfile.taxId}`}
@@ -1511,8 +1528,8 @@ export default function App() {
           </div>
           <div className="fd-kpi-sub">
             {lang === 'zh'
-              ? `含封面单共 ${totalPreviewPages} 页 · 行程单自动紧邻排布 · 红章 0 裁切`
-              : `${totalPreviewPages} total pages w/ cover · paired itineraries adjacent`}
+              ? `${impConfig.includeCoverSheet ? '含封面单' : '不含封面单'}共 ${totalPreviewPages} 页 · 行程单自动紧邻排布`
+              : `${totalPreviewPages} pages ${impConfig.includeCoverSheet ? 'with' : 'without'} cover · paired itineraries adjacent`}
           </div>
         </div>
       </section>
@@ -1771,6 +1788,7 @@ export default function App() {
                                   type="checkbox"
                                   className="fd-checkbox"
                                   checked={rec.selected}
+                                  disabled={blockedTravel(rec) || (Boolean(rec.travelTicket) && docIssues.some(issue => issue.code.startsWith('DUPLICATE_') || issue.code === 'TRAVEL_TICKET_CANCELLED'))}
                                   onChange={(e) => {
                                     const nextChecked = e.target.checked;
                                     setRecords((prev) =>
@@ -1842,6 +1860,25 @@ export default function App() {
                                   )}
                                 </div>
                                 <div className="fd-cell-sub">{rec.itemSummary}</div>
+                                {rec.travelTicket && (
+                                  <details className="fd-ticket">
+                                    <summary>{lang === 'zh' ? '客票明细' : 'Ticket details'}</summary>
+                                    <div>{rec.travelTicket.passengerName} · {rec.travelTicket.ticketNumber}</div>
+                                    {rec.travelTicket.legs.map((leg, i) => (
+                                      <div key={i}>{leg.date} {leg.time} · {leg.number} · {leg.departure} → {leg.arrival}</div>
+                                    ))}
+                                    <div>{lang === 'zh' ? '票价' : 'Fare'} {formatCNY(rec.travelTicket.fareCents)}</div>
+                                    {rec.travelTicket.kind === 'flight' && <div>
+                                      {lang === 'zh' ? '燃油附加费' : 'Fuel'} {formatCNY(rec.travelTicket.fuelSurchargeCents)} ·{' '}
+                                      {lang === 'zh' ? '民航发展基金' : 'Airport fee'} {formatCNY(rec.travelTicket.airportFeeCents)}
+                                    </div>}
+                                    <div>{rec.travelTicket.vatSource === 'estimated'
+                                      ? (lang === 'zh' ? '估算税额，请核对' : 'Estimated VAT, verify with ticket')
+                                      : rec.travelTicket.vatSource === 'unavailable' ? (lang === 'zh' ? '税额待核对' : 'Check VAT')
+                                        : rec.travelTicket.vatSource === 'manual' ? (lang === 'zh' ? '手工核对' : 'Manually entered VAT')
+                                          : (lang === 'zh' ? '票面税额' : 'VAT on ticket')} {formatCNY(rec.taxAmountCents)}</div>
+                                  </details>
+                                )}
                                 {docIssues.map((iss) => (
                                   <div
                                     key={iss.id}
@@ -2623,12 +2660,22 @@ export default function App() {
                     type="checkbox"
                     className="fd-checkbox"
                     checked={impConfig.includeCoverSheet}
-                    onChange={(e) =>
-                      setImpConfig((c) => ({ ...c, includeCoverSheet: e.target.checked }))
-                    }
+                    onChange={(e) => {
+                      const includeCoverSheet = e.target.checked;
+                      setImpConfig((c) => ({ ...c, includeCoverSheet }));
+                      setPreviewPageIndex(0);
+                    }}
                   />
                   {t.impCover}
                 </label>
+                <div className="fd-cover-download">
+                  <button type="button" className="fd-btn" data-testid="cover-pdf" onClick={() => handleCover('pdf')}>
+                    {lang === 'zh' ? '粘贴单 PDF' : 'Cover PDF'}
+                  </button>
+                  <button type="button" className="fd-btn" data-testid="cover-html" onClick={() => handleCover('html')}>
+                    {lang === 'zh' ? '粘贴单 HTML' : 'Cover HTML'}
+                  </button>
+                </div>
               </div>
 
               <div className="fd-setting-group" style={{ borderBottom: 'none' }}>
@@ -2881,7 +2928,7 @@ export default function App() {
               const exists = prev.some((r) => r.id === saved.id);
               return exists
                 ? prev.map((r) => (r.id === saved.id ? saved : r))
-                : [saved, ...prev];
+                : [saved, ...prev.filter(r => !r.example)];
             });
             setEditingRecord(null);
             showToast(lang === 'zh' ? '已保存票据并重新执行合规审计' : 'Saved & re-audited');

@@ -1,4 +1,6 @@
-import { zipSync, type Zippable } from 'fflate';
+import { blockedTravel } from './travel-tickets.js';
+import { exportCoverHtml } from './cover.js';
+import { strToU8, zipSync, type Zippable } from 'fflate';
 import {
   CATEGORY_META,
   DEFAULT_IMPOSITION_CONFIG,
@@ -33,7 +35,7 @@ export interface ReimbursementZipOptions extends ExportContext {
 
 export interface ReimbursementZipEntryMeta {
   zipPath: string;
-  kind: 'xlsx' | 'pdf' | 'voucher';
+  kind: 'xlsx' | 'pdf' | 'voucher' | 'cover';
   recordId?: string;
   bytes: number;
   synthesized?: boolean;
@@ -47,6 +49,7 @@ export interface ReimbursementZipResult {
   totalClaimCents: number;
 }
 
+export const ZIP_COVER_FILENAME = '00_报销粘贴单.html';
 export const ZIP_XLSX_FILENAME = '01_报销明细汇总.xlsx';
 export const ZIP_PDF_FILENAME = '02_A4省纸排版打印.pdf';
 export const ZIP_VOUCHERS_DIR = '03_原始发票凭证';
@@ -197,9 +200,15 @@ export function buildReimbursementZip(
     { zipPath: ZIP_PDF_FILENAME, kind: 'pdf', bytes: pdfBytes.length },
   ];
 
+  if (impConfig.includeCoverSheet) {
+    const cover = strToU8(exportCoverHtml(exportCtx, impConfig.bindingMarginMm));
+    zipFiles[ZIP_COVER_FILENAME] = [cover, { level: 6 }];
+    entries.unshift({ zipPath: ZIP_COVER_FILENAME, kind: 'cover', bytes: cover.length });
+  }
+
   // 3. 03_原始发票凭证/YYYY-MM-DD_<类别>_¥<金额>_<销方简称>.<ext>
   const targetRecords = selectedOnly
-    ? options.records.filter((r) => r.selected)
+    ? options.records.filter((r) => r.selected && !blockedTravel(r))
     : [...options.records];
 
   // Order deterministically by date, then invoices before itineraries, then filename

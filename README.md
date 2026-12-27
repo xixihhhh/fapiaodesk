@@ -25,11 +25,11 @@
 
 Monthly expense reimbursement in China means wrestling with dozens of **数电票** (`XML`, `OFD`, compressed CIDFont `PDF`, and WeChat **invoice screenshots / QR photos**) plus **DiDi / Amap / 12306** itineraries — where commercial tools like WPS 发票助手 or CamScanner lock basic features behind subscriptions **and upload sensitive corporate tax IDs, travel routes, and expense logs to cloud servers**.
 
-**FapiaoDesk v0.4.0** runs **100% locally** as an **Installable Offline PWA (Desktop & Mobile)** or **Node.js CLI** with **zero network uploads** and **zero floating-point rounding drift**:
+**FapiaoDesk v0.5.0** runs **100% locally** as an **Installable Offline PWA (Desktop & Mobile)** or **Node.js CLI** with **zero network uploads** and **zero floating-point rounding drift**:
 
-| Capability | FapiaoDesk v0.4.0 (Free · MIT) | Commercial Invoice Apps |
+| Capability | FapiaoDesk v0.5.0 (Free · MIT) | Commercial Invoice Apps |
 | :--- | :--- | :--- |
-| **1-Click Finance Bundle (`.zip`)** | Single ZIP: `01_报销明细汇总.xlsx` + `02_A4省纸排版打印.pdf` + `03_原始发票凭证/` cleanly renamed | Manual zipping & renaming |
+| **1-Click Finance Bundle (`.zip`)** | Single ZIP with optional `00_报销粘贴单.html` + `01_报销明细汇总.xlsx` + `02_A4省纸排版打印.pdf` + `03_原始发票凭证/` cleanly renamed | Manual zipping & renaming |
 | **Enterprise Policy Engine** | Presets (`Standard / Strict / Custom`): cross-year blocker, stale days, dining/transport/lodging caps, tax-ID gate | Enterprise-only / SaaS |
 | **Browser network activity** | Observed external resource count | Cloud OCR / server storage |
 | **Real CJK PDF (`pdfjs-dist`) + XML + OFD** | Bundled local worker + Chinese GB CMaps (0 CDN) + STA XML & GB/T 33190 OFD | Often paid / OFD paywalled |
@@ -44,6 +44,24 @@ Monthly expense reimbursement in China means wrestling with dozens of **数电�
 | **Zero-404 Automation CLI** | Run directly from GitHub Release tarball (`scan`, `qr`, `match`, `export`, `ledger`) | None |
 
 ---
+
+## Rail tickets, air travel and printable covers in v0.5.0
+
+Import 12306 railway e-tickets and civil aviation electronic itineraries in XML/XBRL or searchable PDF. Open **Ticket details** to check the passenger, travel dates, route, train or flight numbers, fare and fees. The first import replaces the example batch. Set your buyer, department and claimant in the company profile before printing.
+
+The same invoice or ticket number is checked against this batch and the archived ledger. Refunded and void tickets are blocked. The budget matcher and the three-sheet workbook use integer cents. The [four synthetic files](tests/fixtures/travel) represent two trips worth **¥1,234.56**. Run this example from a checkout.
+
+```bash
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz \
+  fapiaodesk export ./tests/fixtures/travel --cap 1234.56 \
+  --claimant 陆小样 --department 产品组 --batch-date 2026-12-27 \
+  --cover-html ./out/cover.html --cover-pdf ./out/cover.pdf \
+  --xlsx ./out/report.xlsx --pdf ./out/packet.pdf --zip ./out/reimbursement.zip
+```
+
+In A4 settings, export a separate PDF or offline HTML sheet with a 15 mm binding margin. The default ZIP includes the HTML, a cover as the first page of the imposed PDF, Excel and the selected originals. Deselect the cover or pass `--no-cover` to omit both cover copies. The travel print layout is a summary. Keep the original vouchers and create the ZIP in the same browser session for the original bytes.
+
+**Review before submitting.** This parser reads text, so image-only scans and unfamiliar layouts can require manual entry. The workbook records the source of VAT. If VAT is missing, the domestic estimate uses 9/109 of rail fare or flight fare plus fuel, rounded once to cents. It excludes the airport fund and other fees. Confirm the printed VAT and eligibility with finance. See the [electronic voucher data standards](https://kjs.mof.gov.cn/zt/kuaijixinxihuajianshe/dzpzkjsjbzshsd/sjbz/202505/t20250519_3964020.htm) and [tax authority guidance](https://zhejiang.chinatax.gov.cn/art/2026/2/3/art_8409_84413.html).
 
 ## What's New in v0.4.0
 
@@ -101,37 +119,37 @@ Requires **Node.js >= 20**. Run directly from the verified GitHub Release tarbal
 
 ```bash
 # Run --help directly without installing anything globally
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk --help
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk --help
 
 # 1. Generate the realistic 16-file December demo batch on disk
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk demo ./dec-invoices
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk demo ./dec-invoices
 
 # 2. Scan folder (XML/OFD/real CJK PDF/.qr), run Enterprise Policy Engine & block duplicates (exit 2 on blockers)
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk scan ./dec-invoices \
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk scan ./dec-invoices \
   --ledger ./dec-invoices/seed-ledger.json \
   --buyer-tax-id 91110108MA01FAPIAO \
   --policy strict --target-year 2025 --reference-date 2025-12-26 \
   --fail-on-blocker
 
 # 3. 1-Click Finance Reimbursement Bundle (.zip: Excel + A4 PDF + renamed original vouchers!)
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk pack ./dec-invoices \
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk pack ./dec-invoices \
   --ledger ./dec-invoices/seed-ledger.json \
   --buyer-tax-id 91110108MA01FAPIAO \
   --cap 1500 \
   --zip ./out/finance-reimbursement-bundle.zip
 
 # 4. Quick-import official Chinese invoice QR strings (inline or from a .qr/.txt file)
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk qr "01,32,,25121100000097531024,248.00,20251220,,A7C4 | 销方=北京大董烤鸭店 | 税率=6%" \
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk qr "01,32,,25121100000097531024,248.00,20251220,,A7C4 | 销方=北京大董烤鸭店 | 税率=6%" \
   --buyer-tax-id 91110108MA01FAPIAO
 
 # 5. Run exact DP budget matcher for a ¥1,500.00 quota cap (shows Top-3 optimal combos)
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk match ./dec-invoices \
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk match ./dec-invoices \
   --ledger ./dec-invoices/seed-ledger.json \
   --buyer-tax-id 91110108MA01FAPIAO \
   --cap 1500
 
 # 6. Export 3-sheet Finance Excel (.xlsx), UTF-8 BOM CSV, and printable 2-Up A4 PDF
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk export ./dec-invoices \
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk export ./dec-invoices \
   --ledger ./dec-invoices/seed-ledger.json \
   --buyer-tax-id 91110108MA01FAPIAO \
   --cap 1500 \
@@ -142,11 +160,11 @@ npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0
   --pdf ./out/dec-a4-print.pdf
 
 # 7. Archive cleared invoices & inspect the local cross-month ledger
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk scan ./dec-invoices --buyer-tax-id 91110108MA01FAPIAO --commit "2025-12 Travel Claim"
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk ledger list
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk scan ./dec-invoices --buyer-tax-id 91110108MA01FAPIAO --commit "2025-12 Travel Claim"
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk ledger list
 
 # Optional: install globally straight from the release tarball
-npm install -g https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz
+npm install -g https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz
 ```
 
 ---

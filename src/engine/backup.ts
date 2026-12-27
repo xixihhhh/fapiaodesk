@@ -59,7 +59,7 @@ export function serializeBackup(params: SerializeBackupParams): string {
   const payload: FapiaoDeskBackup = {
     schema: BACKUP_SCHEMA,
     version: BACKUP_VERSION,
-    appVersion: params.appVersion ?? '0.3.0',
+    appVersion: params.appVersion ?? '0.5.0',
     exportedAt: params.exportedAt ?? new Date().toISOString(),
     ledger: params.ledger.map((e) => ({ ...e })),
     profiles: params.profileStore.profiles.map((p) => ({ ...p })),
@@ -131,6 +131,8 @@ function validateLedgerEntry(raw: unknown, index: number): { ok: true; entry: Le
     ok: true,
     entry: {
       key,
+      ...(typeof obj['travelTicketKey'] === 'string' && /^(rail|flight):[A-Z0-9]+$/.test(obj['travelTicketKey'])
+        ? { travelTicketKey: obj['travelTicketKey'] } : {}),
       invoiceNumber,
       invoiceCode,
       totalAmountCents,

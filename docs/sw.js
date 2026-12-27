@@ -1,5 +1,5 @@
 /* FapiaoDesk Offline Service Worker — Cache-First Local-First PWA */
-const CACHE_NAME = "fapiaodesk-v0.4.0-307a7fa4";
+const CACHE_NAME = "fapiaodesk-v0.5.0-a3c3a170";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -7,10 +7,10 @@ const PRECACHE_URLS = [
   "./favicon.svg",
   "./assets/icon-192.png",
   "./assets/icon-512.png",
-  "./bundle/index-7NIohGDX.js",
-  "./bundle/index-DIkbdSfz.css",
+  "./bundle/index-e-zbt2Xd.js",
+  "./bundle/index-rqq3nRen.css",
   "./bundle/pdf-CIFzrehN.js",
-  "./bundle/pdf-text-CuG8uFFs.js",
+  "./bundle/pdf-text-C7ipS_oT.js",
   "./bundle/pdfjs/cmaps/Adobe-GB1-0.bcmap",
   "./bundle/pdfjs/cmaps/Adobe-GB1-1.bcmap",
   "./bundle/pdfjs/cmaps/Adobe-GB1-2.bcmap",

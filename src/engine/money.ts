@@ -111,8 +111,9 @@ export function formatCNY(
  * Convert integer cents to standard Chinese financial uppercase words (人民币大写金额).
  * Follows PBOC accounting standard: e.g. 149850 -> "壹仟肆佰玖拾捌元伍角整".
  */
-export function centsToChineseUppercase(cents: number): string {
-  const safe = Math.trunc(cents);
+export function toChineseUppercaseRmb(cents: number): string {
+  if (!Number.isSafeInteger(cents)) throw new RangeError('Expected a safe integer amount in cents.');
+  const safe = cents;
   if (safe === 0) return '零元整';
 
   const negative = safe < 0;
@@ -157,10 +158,8 @@ export function centsToChineseUppercase(cents: number): string {
 
       if (hasNonZero) {
         result += groupStr + bigUnit;
-        // If group ended with trailing zero(s) or was shorter/padded, track for next group
-        if (group.endsWith('0')) {
-          needZeroAcrossGroup = true;
-        }
+        // A full lower group starts at its thousands place, even after an upper trailing zero.
+        needZeroAcrossGroup = false;
       } else if (result.length > 0) {
         needZeroAcrossGroup = true;
       }
@@ -181,3 +180,6 @@ export function centsToChineseUppercase(cents: number): string {
 
   return negative ? `负${result}` : result;
 }
+
+/** Original public name retained for existing integrations. */
+export const centsToChineseUppercase = toChineseUppercaseRmb;

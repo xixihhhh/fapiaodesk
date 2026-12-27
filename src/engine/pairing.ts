@@ -36,6 +36,8 @@ export function pairItineraries(records: readonly InvoiceRecord[]): PairingResul
     const tripEnd = itin.itinerary?.tripEndDate ?? itin.issueDate;
 
     for (const inv of invoices) {
+      // A train or airline receipt cannot substantiate a similarly priced ride.
+      if (inv.travelTicket && (inv.travelTicket.kind !== 'rail' || provider !== '12306')) continue;
       // Exact cent match required for finance-grade itinerary binding
       if (inv.totalAmountCents !== itin.totalAmountCents || inv.totalAmountCents <= 0) {
         continue;

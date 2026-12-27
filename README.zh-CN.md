@@ -28,7 +28,25 @@
 - 更让人不安的是，公司税号、差旅路线、消费商户和报销明细全都要上传到第三方云端服务器；
 - 多主体集团员工/自由顾问经常要在总公司、子公司税号之间来回切抬头，用 Excel 手工凑 `¥1,500` 额度算到眼花，20 位数电票号一打开还会变成 `2.5112E+19` 科学计数法！
 
-**FapiaoDesk v0.4.0（报销台）** 采用 **100% 纯本地确定性 TypeScript 引擎**（零网络上传、零外链 CDN、零大模型幻觉、全程整数「分」运算杜绝浮点误差），同时提供 **桌面 & 手机端自适应离线 PWA 工作台** 与 **零 404 CLI 批处理工具**。
+**FapiaoDesk v0.5.0（报销台）** 采用 **100% 纯本地确定性 TypeScript 引擎**（零网络上传、零外链 CDN、零大模型幻觉、全程整数「分」运算杜绝浮点误差），同时提供 **桌面 & 手机端自适应离线 PWA 工作台** 与 **零 404 CLI 批处理工具**。
+
+### v0.5.0 铁路、航空客票和 A4 报销粘贴单
+
+把 12306 铁路电子客票或航空运输电子客票行程单的 XML、XBRL 或可选中文字的 PDF 拖入工作台。首次导入会替换演示批次。展开「客票明细」，核对旅客、出行日期、车次或各航段、起讫站、票价和附加费。打印前在企业抬头中设置报销单位、税号、部门和报销人。
+
+发票号码和客票号都参与批内查重和历史台账查重。退票、作废票会被拦截。凑额和三表 Excel 按整数分计算。[四份合成样本](tests/fixtures/travel)对应两张客票，合计 ¥1,234.56，大写为「壹仟贰佰叁拾肆元伍角陆分」。在源码目录运行以下命令即可复现。
+
+```bash
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz \
+  fapiaodesk export ./tests/fixtures/travel --cap 1234.56 \
+  --claimant 陆小样 --department 产品组 --batch-date 2026-12-27 \
+  --cover-html ./out/cover.html --cover-pdf ./out/cover.pdf \
+  --xlsx ./out/report.xlsx --pdf ./out/packet.pdf --zip ./out/reimbursement.zip
+```
+
+在 A4 排版设置中可单独下载 PDF、离线 HTML 粘贴单，默认留出 15 毫米装订边。打包时，ZIP 包含 HTML 粘贴单、明细 Excel、首页附带封面的拼版 PDF 和已选原件。关闭封面开关或传入 `--no-cover` 可同时省略 HTML 和 PDF 首页。客票拼版用于汇总，原始文件要另行保留。浏览器仅在当前会话保留原文件，请在刷新前打包。
+
+**报销前请核对原件。** 纯图片扫描件和未识别的排版可能需要手工补录。Excel 标明税额来源。缺少票面税额时，境内客票暂按铁路票价或航空票价加燃油附加费的 9/109 估算，四舍五入到分，不计民航发展基金和其他费用。请由财务确认票面税额及抵扣条件。可查阅[财政部电子凭证会计数据标准](https://kjs.mof.gov.cn/zt/kuaijixinxihuajianshe/dzpzkjsjbzshsd/sjbz/202505/t20250519_3964020.htm)和[税务部门公告](https://zhejiang.chinatax.gov.cn/art/2026/2/3/art_8409_84413.html)。
 
 ### v0.4.0 生产级新增能力
 
@@ -39,9 +57,9 @@
 
 ### 核心能力一览
 
-| 痛点场景 | FapiaoDesk v0.4.0 本地确定性方案 |
+| 痛点场景 | FapiaoDesk v0.5.0 本地确定性方案 |
 | :--- | :--- |
-| **一键交财务/人事归档** | **一键打包 `.zip`**：自动整合 `01_报销明细汇总.xlsx` + `02_A4省纸排版打印.pdf` + `03_原始发票凭证/` 规范重命名原件 |
+| **一键交财务/人事归档** | **一键打包 `.zip`**：自动整合可选的 `00_报销粘贴单.html` + `01_报销明细汇总.xlsx` + `02_A4省纸排版打印.pdf` + `03_原始发票凭证/` 规范重命名原件 |
 | **企业差旅与税务合规规则** | **企业风控规则引擎（标准互联网 / 严格财务 / 自定义）**：跨年拦截 + 超期天数提醒 + 餐/交/住单笔与单日限额 + 个人抬头拦截 |
 | **敏感税务文件隐私** | **100% 离线 PWA + 顶栏可查看浏览器记录的外部资源请求次数**，开飞行模式照常工作 |
 | **真中文 PDF / XML / OFD / 截图二维码** | `pdfjs-dist` 本地解析压缩 CIDFont 中文 PDF + `jsqr` 识别发票截图二维码 + 国税 XML & OFD ZIP |
@@ -75,37 +93,37 @@
 
 ```bash
 # 查看帮助（免全局安装）
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk --help
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk --help
 
 # 1. 在本地生成 16 份真实感 12 月报销包（真实 XML / OFD ZIP / FlateDecode PDF）
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk demo ./dec-invoices
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk demo ./dec-invoices
 
 # 2. 扫描目录 + 开启企业严格财务风控规则 + 跨月查重（遇阻断返回退出码 2）
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk scan ./dec-invoices \
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk scan ./dec-invoices \
   --ledger ./dec-invoices/seed-ledger.json \
   --buyer-tax-id 91110108MA01FAPIAO \
   --policy strict --target-year 2025 --reference-date 2025-12-26 \
   --fail-on-blocker
 
 # 3. 一键打包财务交单压缩包 (.zip：含 Excel + A4 拼版 PDF + 自动重命名原始发票凭证目录)
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk pack ./dec-invoices \
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk pack ./dec-invoices \
   --ledger ./dec-invoices/seed-ledger.json \
   --buyer-tax-id 91110108MA01FAPIAO \
   --cap 1500 \
   --zip ./out/12月财务交单包.zip
 
 # 4. 二维码串快录（支持单条字符串或每行一条的 .qr / .txt 文件）
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk qr "01,32,,25121100000097531024,248.00,20251220,,A7C4 | 销方=北京大董烤鸭店 | 税率=6%" \
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk qr "01,32,,25121100000097531024,248.00,20251220,,A7C4 | 销方=北京大董烤鸭店 | 税率=6%" \
   --buyer-tax-id 91110108MA01FAPIAO
 
 # 5. 动态规划精确凑额 ¥1,500.00（输出 Top-3 最优发票组合）
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk match ./dec-invoices \
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk match ./dec-invoices \
   --ledger ./dec-invoices/seed-ledger.json \
   --buyer-tax-id 91110108MA01FAPIAO \
   --cap 1500
 
 # 6. 一键导出财务 3 表 Excel (.xlsx)、UTF-8 BOM CSV 与 A4 双联可打印 PDF
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk export ./dec-invoices \
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk export ./dec-invoices \
   --ledger ./dec-invoices/seed-ledger.json \
   --buyer-tax-id 91110108MA01FAPIAO \
   --cap 1500 \
@@ -116,11 +134,11 @@ npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0
   --pdf ./out/12月A4拼版打印.pdf
 
 # 7. 将合规已报销发票归档至本地防重库，下月自动拦截重复报销
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk scan ./dec-invoices --buyer-tax-id 91110108MA01FAPIAO --commit "2025年12月差旅报销"
-npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz fapiaodesk ledger list
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk scan ./dec-invoices --buyer-tax-id 91110108MA01FAPIAO --commit "2025年12月差旅报销"
+npx -y --package https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz fapiaodesk ledger list
 
 # 可选：从 GitHub Release 归档包全局安装
-npm install -g https://github.com/xixihhhh/fapiaodesk/releases/download/v0.4.0/fapiaodesk-0.4.0.tgz
+npm install -g https://github.com/xixihhhh/fapiaodesk/releases/download/v0.5.0/fapiaodesk-0.5.0.tgz
 ```
 
 ---

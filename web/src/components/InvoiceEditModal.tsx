@@ -98,6 +98,13 @@ export function InvoiceEditModal({
           verified,
         };
 
+    if (record?.travelTicket && tCents !== record.taxAmountCents) {
+      updated.travelTicket = {
+        ...record.travelTicket,
+        deductibleVatCents: record.travelTicket.status === 'valid' ? tCents : 0,
+        vatSource: 'manual',
+      };
+    }
     onSave(updated);
   };
 
@@ -115,7 +122,7 @@ export function InvoiceEditModal({
           <div className="fd-modal-body">
             <div className="fd-form-grid">
               <div className="fd-field">
-                <label>{lang === 'zh' ? '20 位数电票号' : '20-Digit Invoice #'}</label>
+                <label>{lang === 'zh' ? '发票号码或客票号' : 'Invoice or ticket #'}</label>
                 <input
                   className="mono"
                   value={invoiceNumber}

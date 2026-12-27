@@ -1,4 +1,4 @@
-import { DEFAULT_COMPANY_PROFILE, type CompanyProfile } from './types.js';
+import { DEFAULT_COMPANY_PROFILE, type CompanyProfile, type InvoiceRecord } from './types.js';
 import { normalizeTaxId } from './dedup.js';
 
 export interface SavedCompanyProfile extends CompanyProfile {
@@ -175,6 +175,20 @@ export function getActiveProfile(store: ProfileStoreState): SavedCompanyProfile 
   if (found) return found;
   if (store.profiles.length > 0) return store.profiles[0]!;
   return { ...DEFAULT_SAVED_PROFILES[0]! };
+}
+
+/** Keep the seeded demo identity off real expense reports without changing saved profiles. */
+export function profileForBatch(store: ProfileStoreState, records: readonly InvoiceRecord[]): SavedCompanyProfile {
+  const active = getActiveProfile(store);
+  const demo = DEFAULT_SAVED_PROFILES[0]!;
+  const first = records.find(r => !r.example && r.kind === 'invoice' && r.format !== 'manual');
+  if (!first || active.id !== demo.id || active.companyName !== demo.companyName || active.taxId !== demo.taxId
+    || active.claimantName !== demo.claimantName || active.department !== demo.department) return active;
+  const buyer = records.find(r => r.kind === 'invoice' && !r.example && r.buyerTaxId) ?? first;
+  return {
+    ...active, alias: undefined, companyName: buyer.buyerName, taxId: buyer.buyerTaxId,
+    claimantName: '', department: '',
+  };
 }
 
 export interface AddProfileInput {

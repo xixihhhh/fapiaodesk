@@ -17,7 +17,7 @@
         "application/pdf": [".pdf"],
         "application/ofd": [".ofd"],
         "application/octet-stream": [".ofd"],
-        "application/xml": [".xml"],
+        "application/xml": [".xml", ".xbrl"],
         "text/xml": [".xml"],
         "image/*": [".png", ".jpg", ".jpeg", ".webp"]
       }

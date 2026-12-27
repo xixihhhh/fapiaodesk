@@ -1,3 +1,4 @@
+import { blockedTravel } from './travel-tickets.js';
 import {
   ALL_CATEGORIES,
   type AuditIssue,
@@ -48,6 +49,12 @@ export function getCanonicalInvoiceKey(record: Pick<InvoiceRecord, 'kind' | 'inv
   return `ANON:${record.issueDate}:${record.totalAmountCents}`;
 }
 
+function ticketKey(record: InvoiceRecord): string | undefined {
+  const ticket = record.travelTicket;
+  if (!ticket?.ticketNumber) return;
+  return ticket.kind + ':' + ticket.ticketNumber.replace(/[\s-]/g, '').toUpperCase();
+}
+
 export function normalizeTaxId(raw: string | undefined): string {
   return (raw ?? '').replace(/[\s-]/g, '').toUpperCase();
 }
@@ -72,12 +79,15 @@ export function createLedgerEntriesFromBatch(
   const seen = new Set<string>();
 
   for (const r of records) {
-    if (r.kind !== 'invoice' || !r.selected) continue;
+    if (r.kind !== 'invoice' || !r.selected || blockedTravel(r)) continue;
     const key = getCanonicalInvoiceKey(r);
-    if (seen.has(key)) continue;
+    const ticket = ticketKey(r);
+    if (seen.has(key) || (ticket && seen.has(ticket))) continue;
     seen.add(key);
+    if (ticket) seen.add(ticket);
     entries.push({
       key,
+      travelTicketKey: ticket,
       invoiceNumber: r.invoiceNumber,
       invoiceCode: r.invoiceCode,
       totalAmountCents: r.totalAmountCents,
@@ -148,8 +158,10 @@ export function auditBatch(
   // Build lookup map of past claimed ledger entries
   const ledgerByKey = new Map<string, LedgerEntry>();
   const ledgerByNumber = new Map<string, LedgerEntry>();
+  const priorTickets = new Map<string, LedgerEntry>();
   for (const entry of historyLedger) {
     ledgerByKey.set(entry.key, entry);
+    if (entry.travelTicketKey) priorTickets.set(entry.travelTicketKey, entry);
     if (entry.invoiceNumber) {
       ledgerByNumber.set(entry.invoiceNumber.replace(/\s+/g, ''), entry);
     }
@@ -157,6 +169,16 @@ export function auditBatch(
 
   // Track duplicates within current batch
   const firstSeenByKey = new Map<string, InvoiceRecord>();
+  const byTicket = new Map<string, InvoiceRecord>();
+  // A refund may arrive after the sale in the same batch. The import order must
+  // not determine whether the original is offered for reimbursement.
+  const cancelledKeys = new Set<string>();
+  for (const r of records) {
+    if (!r.travelTicket || r.travelTicket.status === 'valid') continue;
+    if (r.invoiceNumber) cancelledKeys.add(getCanonicalInvoiceKey(r));
+    const ticket = ticketKey(r);
+    if (ticket) cancelledKeys.add(ticket);
+  }
 
   const expectedTaxId = normalizeTaxId(companyProfile.taxId);
   const expectedBuyerName = normalizeCompanyName(companyProfile.companyName);
@@ -165,7 +187,8 @@ export function auditBatch(
     const key = getCanonicalInvoiceKey(doc);
 
     // 1. In-batch duplicate detection (exact 20-digit or legacy code+number)
-    const first = firstSeenByKey.get(key);
+    const ticket = ticketKey(doc);
+    const first = firstSeenByKey.get(key) ?? (ticket ? byTicket.get(ticket) : undefined);
     if (first && (doc.kind === 'invoice' || doc.invoiceNumber)) {
       addIssue({
         id: nextId(),
@@ -180,12 +203,36 @@ export function auditBatch(
       });
     } else {
       firstSeenByKey.set(key, doc);
+      if (ticket) byTicket.set(ticket, doc);
     }
 
     if (doc.kind === 'invoice') {
+      const cancelled = !!doc.travelTicket && (doc.travelTicket.status !== 'valid'
+        || cancelledKeys.has(key) || !!ticket && cancelledKeys.has(ticket));
+      if (cancelled || blockedTravel(doc)) {
+        addIssue({
+          id: nextId(), documentId: doc.id, severity: 'blocker',
+          code: cancelled ? 'TRAVEL_TICKET_CANCELLED' : 'TRAVEL_TICKET_INCOMPLETE',
+          titleZh: cancelled ? '客票已退票或作废' : '客票信息不完整',
+          titleEn: cancelled ? 'Refunded or void ticket' : 'Incomplete ticket',
+          detailZh: cancelled ? '该票不计入报销，请核对原件。' : '请核对票号及含税总额后再报销。',
+          detailEn: cancelled ? 'This ticket is excluded from the claim.' : 'Check the ticket number and total before claiming.',
+        });
+      }
+
+      if (doc.travelTicket && !cancelled && !blockedTravel(doc) && ['estimated', 'unavailable'].includes(doc.travelTicket.vatSource)) {
+        addIssue({
+          id: nextId(), documentId: doc.id, severity: 'warning', code: 'TRAVEL_VAT_REVIEW',
+          titleZh: '请核对客票税额', titleEn: 'Verify ticket VAT',
+          detailZh: doc.travelTicket.vatSource === 'estimated'
+            ? '未读到票面税额，当前为估算值，报销前请核对。' : '未读到票面税额，请核对原件。',
+          detailEn: 'VAT was not printed or could not be read. Verify any estimate against the original.',
+        });
+      }
+
       // 2. Cross-month / historical ledger duplicate detection
       const past =
-        ledgerByKey.get(key) ??
+        ledgerByKey.get(key) ?? (ticket ? priorTickets.get(ticket) : undefined) ??
         (doc.invoiceNumber ? ledgerByNumber.get(doc.invoiceNumber.replace(/\s+/g, '')) : undefined);
       if (past) {
         addIssue({
@@ -260,7 +307,8 @@ export function auditBatch(
 
       // 5. Invoice number format validation
       const cleanNum = doc.invoiceNumber.replace(/\s+/g, '');
-      if (!/^\d{20}$/.test(cleanNum) && !/^\d{8}$/.test(cleanNum)) {
+      if (!/^\d{20}$/.test(cleanNum) && !/^\d{8}$/.test(cleanNum) &&
+          !(doc.travelTicket?.kind === 'flight' && /^\d{13}$/.test(cleanNum))) {
         addIssue({
           id: nextId(),
           code: 'INVALID_INVOICE_NUMBER',
@@ -464,7 +512,7 @@ export function auditBatch(
       if (hasBlocker) {
         blockedTotalCents += doc.totalAmountCents;
       }
-      if (doc.selected) {
+      if (doc.selected && !blockedTravel(doc)) {
         selectedInvoiceCount += 1;
         selectedTotalCents += doc.totalAmountCents;
         selectedWithoutTaxCents += doc.amountWithoutTaxCents;

@@ -23,7 +23,8 @@ import {
   mergeLedgerEntries,
 } from './engine/dedup.js';
 import { matchBudget } from './engine/knapsack.js';
-import { exportFinanceCsv, exportFinanceXlsx, exportImposedA4Pdf } from './engine/export.js';
+import { exportCoverHtml } from './engine/cover.js';
+import { exportCoverPdf, exportFinanceCsv, exportFinanceXlsx, exportImposedA4Pdf } from './engine/export.js';
 import {
   applyPolicyPreset,
   type ReimbursementPolicy,
@@ -36,8 +37,8 @@ import { buildRealisticDemoBatch } from './engine/samples.js';
 import { parseQrBatch } from './engine/qr-parser.js';
 import { validateAndParseBackup } from './engine/backup.js';
 
-const VERSION = '0.4.0';
-const SUPPORTED_EXTS = new Set(['.xml', '.ofd', '.pdf', '.qr']);
+const VERSION = '0.5.0';
+const SUPPORTED_EXTS = new Set(['.xml', '.xbrl', '.ofd', '.pdf', '.qr']);
 
 interface ParsedArgs {
   command: string;
@@ -324,7 +325,7 @@ function printHelp(): void {
   console.log(`FapiaoDesk (报销台) v${VERSION} — 100% Local-First Offline Chinese E-Invoice Workbench
 
 Usage:
-  fapiaodesk scan <dir-or-files...> [options]     Parse XML/OFD/PDF/.qr, block duplicates, run policy audit
+  fapiaodesk scan <dir-or-files...> [options]     Parse XML/XBRL/OFD/PDF/.qr, block duplicates, run policy audit
   fapiaodesk qr <qr-string-or-file> [options]     Parse official Chinese VAT / 数电票 QR strings & audit
   fapiaodesk match <dir-or-files...> --cap <yuan> Exact DP budget matcher (top-3 optimal invoice combos)
   fapiaodesk export <dir-or-files...> [options]   Export Finance .xlsx, UTF-8 BOM .csv, A4 .pdf, or .zip
@@ -365,7 +366,12 @@ Export & Pack Options:
   --layout <2up|4up>       A4 imposition layout (default: 2up)
   --binding-margin <mm>    Left binding hole margin in mm (default: 15)
   --no-cut-lines           Disable dashed scissor cut lines
-  --no-cover               Omit Page 1 Reimbursement Cover Summary sheet
+  --cover-html <file>      Write a self-contained printable A4 reimbursement cover
+  --cover-pdf <file>       Write a one-page A4 cover with signature lines
+  --batch-date <date>      Cover date (YYYY-MM-DD)
+  --claimant <name>        Claimant name on the cover
+  --department <name>      Department on the cover
+  --no-cover               Omit the cover from imposed PDF and ZIP
   --title <text>           Batch title printed on Cover Sheet & Excel header
   --cap <yuan>             Optional: export only the #1 DP-matched subset for this allowance cap
 `);
@@ -657,11 +663,13 @@ function cmdExport(
   const xlsxOut = typeof args.flags['xlsx'] === 'string' ? path.resolve(args.flags['xlsx']) : null;
   const csvOut = typeof args.flags['csv'] === 'string' ? path.resolve(args.flags['csv']) : null;
   const pdfOut = typeof args.flags['pdf'] === 'string' ? path.resolve(args.flags['pdf']) : null;
+  const htmlOut = typeof args.flags['cover-html'] === 'string' ? path.resolve(args.flags['cover-html']) : null;
+  const coverOut = typeof args.flags['cover-pdf'] === 'string' ? path.resolve(args.flags['cover-pdf']) : null;
   const zipOut = typeof args.flags['zip'] === 'string' ? path.resolve(args.flags['zip']) : null;
 
-  if (!xlsxOut && !csvOut && !pdfOut && !zipOut) {
+  if (!xlsxOut && !csvOut && !pdfOut && !zipOut && !htmlOut && !coverOut) {
     console.error(
-      'Error: Specify at least one output: --zip <file>, --xlsx <file>, --csv <file>, or --pdf <file>.',
+      'Error: Specify at least one output: --zip <file>, --xlsx <file>, --csv <file>, --cover-html <file>, --cover-pdf <file>, or --pdf <file>.',
     );
     return 1;
   }
@@ -703,15 +711,17 @@ function cmdExport(
       maxResults: 1,
     });
     const topSol = matchRes.solutions[0];
-    if (topSol) {
-      const picked = new Set(topSol.invoiceIds);
-      for (const r of records) {
-        if (r.kind === 'invoice') {
-          r.selected = picked.has(r.id);
-        } else {
-          const partnerInv = pairing.itineraryToInvoice[r.id];
-          r.selected = Boolean(partnerInv && picked.has(partnerInv.id));
-        }
+    if (!topSol?.invoiceIds.length) {
+      console.error('No eligible invoice combination for this budget. No files were written.');
+      return 1;
+    }
+    const picked = new Set(topSol.invoiceIds);
+    for (const r of records) {
+      if (r.kind === 'invoice') {
+        r.selected = picked.has(r.id);
+      } else {
+        const partnerInv = pairing.itineraryToInvoice[r.id];
+        r.selected = Boolean(partnerInv && picked.has(partnerInv.id));
       }
     }
   }
@@ -740,9 +750,18 @@ function cmdExport(
     batchTitle,
   };
 
+  const buyers = records.filter(r => r.selected && r.kind === 'invoice');
+  const uniqueBuyer = new Set(buyers.map(r => r.buyerName + '|' + r.buyerTaxId)).size === 1 ? buyers[0] : undefined;
   const exportCtx = {
     records,
-    companyProfile: profile,
+    companyProfile: {
+      ...profile,
+      companyName: typeof args.flags['buyer-name'] === 'string' ? profile.companyName : uniqueBuyer?.buyerName ?? '',
+      taxId: profile.taxId || uniqueBuyer?.buyerTaxId || '',
+      claimantName: typeof args.flags['claimant'] === 'string' ? profile.claimantName : '',
+      department: typeof args.flags['department'] === 'string' ? profile.department : '',
+    },
+    generatedDate: typeof args.flags['batch-date'] === 'string' ? args.flags['batch-date'] : undefined,
     auditReport: finalAudit,
     pairing,
     batchTitle,
@@ -752,6 +771,20 @@ function cmdExport(
     string,
     { path: string; bytes: number; pages?: number; entries?: string[] }
   > = {};
+
+  if (htmlOut) {
+    fs.mkdirSync(path.dirname(htmlOut), { recursive: true });
+    const html = exportCoverHtml(exportCtx, impConfig.bindingMarginMm);
+    fs.writeFileSync(htmlOut, html, 'utf8');
+    outputs['coverHtml'] = { path: htmlOut, bytes: Buffer.byteLength(html) };
+  }
+
+  if (coverOut) {
+    fs.mkdirSync(path.dirname(coverOut), { recursive: true });
+    const bytes = exportCoverPdf(exportCtx, impConfig);
+    fs.writeFileSync(coverOut, bytes);
+    outputs['coverPdf'] = { path: coverOut, bytes: bytes.length, pages: 1 };
+  }
 
   if (xlsxOut) {
     fs.mkdirSync(path.dirname(xlsxOut), { recursive: true });
@@ -1087,6 +1120,8 @@ export async function runCliAsync(argv: string[]): Promise<number> {
           typeof args.flags['xlsx'] === 'string' ||
           typeof args.flags['csv'] === 'string' ||
           typeof args.flags['pdf'] === 'string' ||
+          typeof args.flags['cover-html'] === 'string' ||
+          typeof args.flags['cover-pdf'] === 'string' ||
           typeof args.flags['zip'] === 'string';
         if (!hasOut) return cmdExport(args);
         const preloaded = await loadRecordsFromPathsAsync(args.positionals);

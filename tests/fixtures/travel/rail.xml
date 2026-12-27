@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic travel data. No real traveler, issuer or purchased ticket. -->
+<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:rai="urn:example:rail">
+  <rai:TypeOfVoucher contextRef="trip">电子发票（铁路电子客票）</rai:TypeOfVoucher>
+  <rai:ElectronicInvoiceRailwayETicketNumber contextRef="trip">26110000000000004201</rai:ElectronicInvoiceRailwayETicketNumber>
+  <rai:ETicketNumber contextRef="trip">T000001203012345</rai:ETicketNumber>
+  <rai:DateOfIssue contextRef="trip">2026-12-02</rai:DateOfIssue>
+  <rai:TypeOfBusiness contextRef="trip">售</rai:TypeOfBusiness>
+  <rai:DepartureStation contextRef="trip">北京南</rai:DepartureStation>
+  <rai:DestinationStation contextRef="trip">上海虹桥</rai:DestinationStation>
+  <rai:TrainNumber contextRef="trip">G115</rai:TrainNumber>
+  <rai:TravelDate contextRef="trip">2026-12-01</rai:TravelDate>
+  <rai:DepartureTime contextRef="trip">09:22</rai:DepartureTime>
+  <rai:Fare contextRef="trip" unitRef="CNY" decimals="2">553.00</rai:Fare>
+  <rai:Name contextRef="trip">陆小样</rai:Name>
+  <rai:NameOfPurchaser contextRef="trip">北京星河智造科技有限公司</rai:NameOfPurchaser>
+  <rai:UnifiedSocialCreditCodeOfPurchaser contextRef="trip">91110108MA01FAPIAO</rai:UnifiedSocialCreditCodeOfPurchaser>
+  <rai:NameOfSeller contextRef="trip">示例铁路运输公司</rai:NameOfSeller>
+</xbrli:xbrl>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic itinerary with a transfer. No real passenger data. -->
+<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:atr="urn:example:air">
+  <atr:ElectronicInvoiceAirTransportReceiptNumber contextRef="air">26110000000000004202</atr:ElectronicInvoiceAirTransportReceiptNumber>
+  <atr:ETicketNumber contextRef="air">9990000001234</atr:ETicketNumber>
+  <atr:PassengerName contextRef="air">陆小样</atr:PassengerName>
+  <atr:IssuingStatus contextRef="air">正常</atr:IssuingStatus>
+  <atr:IssueDate contextRef="air">2026-12-05</atr:IssueDate>
+  <atr:DetailInformationOfAirTicketTuple>
+    <atr:DepartureStation contextRef="air">上海虹桥</atr:DepartureStation>
+    <atr:DestinationStation contextRef="air">武汉天河</atr:DestinationStation>
+    <atr:Flight contextRef="air">MU1234</atr:Flight>
+    <atr:CarrierDate contextRef="air">2026-12-03</atr:CarrierDate>
+    <atr:DepartureTime contextRef="air">10:00</atr:DepartureTime>
+  </atr:DetailInformationOfAirTicketTuple>
+  <atr:DetailInformationOfAirTicketTuple>
+    <atr:DepartureStation contextRef="air">武汉天河</atr:DepartureStation>
+    <atr:DestinationStation contextRef="air">深圳宝安</atr:DestinationStation>
+    <atr:Flight contextRef="air">CZ5678</atr:Flight>
+    <atr:CarrierDate contextRef="air">2026-12-04</atr:CarrierDate>
+    <atr:DepartureTime contextRef="air">13:15</atr:DepartureTime>
+  </atr:DetailInformationOfAirTicketTuple>
+  <atr:Fare contextRef="air">560.00</atr:Fare>
+  <atr:FuelSurcharge contextRef="air">19.41</atr:FuelSurcharge>
+  <atr:VatTaxAmount contextRef="air">52.15</atr:VatTaxAmount>
+  <atr:VatRate contextRef="air">0.09</atr:VatRate>
+  <atr:CivilAviationDevelopmentFund contextRef="air">50.00</atr:CivilAviationDevelopmentFund>
+  <atr:TotalAmount contextRef="air">681.56</atr:TotalAmount>
+  <atr:NameOfPurchaser contextRef="air">北京星河智造科技有限公司</atr:NameOfPurchaser>
+  <atr:UnifiedSocialCreditCodeOfPurchaser contextRef="air">91110108MA01FAPIAO</atr:UnifiedSocialCreditCodeOfPurchaser>
+  <atr:NameOfSeller contextRef="air">示例航空运输公司</atr:NameOfSeller>
+</xbrli:xbrl>

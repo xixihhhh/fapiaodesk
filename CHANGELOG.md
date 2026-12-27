@@ -4,6 +4,17 @@ All notable changes to **FapiaoDesk (报销台)** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-27
+
+### Added
+- Parse 12306 railway and multi-leg civil aviation e-tickets from XML/XBRL and searchable Chinese PDFs. Check invoice and ticket numbers across the batch and archived claims. Exclude refunds and voids from claims.
+- Show fare, fuel, airport fees, VAT source and itinerary fields in the workbench and Excel. Label estimates for review.
+- Print or save an A4 reimbursement cover with category totals, attachment counts, uppercase RMB, a binding margin and approval lines. Use `--cover-html`, `--cover-pdf` or `--no-cover` to control standalone and bundled output.
+
+### Fixed
+- Replace the demo rows on first import and keep the default demo identity off real reimbursement covers.
+- Leave output files untouched when no combination fits the requested export budget.
+
 ## [0.4.0] - 2026-12-26
 
 ### Added
