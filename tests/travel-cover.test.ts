@@ -66,7 +66,10 @@ describe('12306 and air transport electronic invoices', () => {
     expect(estimateTravelVatCents(7)).toBe(1);
     expect(estimateTravelVatCents(109)).toBe(9);
     expect(() => estimateTravelVatCents(0.1)).toThrow(RangeError);
-    const absent = airXml.replace(/<atr:VatTaxAmount.*\n/, '');
+    // Change the element itself, independent of the checkout's line endings.
+    const absent = airXml.replace(/<atr:VatTaxAmount\b[^>]*>[^<]*<\/atr:VatTaxAmount>/, '');
+    expect(absent).not.toContain('VatTaxAmount');
+    expect(parseInvoiceXml(absent.replace(/\r?\n/g, '\r\n')).record.taxAmountCents).toBe(4784);
     const estimate = parseInvoiceXml(absent).record;
     expect(estimate.travelTicket).toMatchObject({ vatSource: 'estimated', deductibleVatCents: 4784 });
     expect(estimate.taxAmountCents).toBe(estimateTravelVatCents(56000 + 1941));
