@@ -1,5 +1,5 @@
 /* FapiaoDesk Offline Service Worker — Cache-First Local-First PWA */
-const CACHE_NAME = "fapiaodesk-v0.5.0-a3c3a170";
+const CACHE_NAME = "fapiaodesk-v0.5.0-3ede2f3b";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -48,10 +48,16 @@ const PRECACHE_URLS = [
 ];
 
 self.addEventListener('install', (event) => {
+  // A new worker can otherwise copy the previous homepage from the HTTP cache.
+  const requests = PRECACHE_URLS.map((path) =>
+    path === './' || path === './index.html'
+      ? new Request(new URL(path, self.registration.scope), { cache: 'reload' })
+      : path
+  );
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then((cache) => cache.addAll(requests))
       .then(() => self.skipWaiting()),
   );
 });

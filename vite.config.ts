@@ -106,6 +106,7 @@ function fapiaodeskServiceWorkerPlugin(): Plugin {
       const buildHash = crypto
         .createHash('sha256')
         .update(pkg.version + ':' + precacheUrls.join('|'))
+        .update(fs.readFileSync(path.join(outDir, 'index.html')))
         .digest('hex')
         .slice(0, 8);
 
@@ -116,10 +117,16 @@ const CACHE_NAME = ${JSON.stringify(cacheName)};
 const PRECACHE_URLS = ${JSON.stringify(precacheUrls, null, 2)};
 
 self.addEventListener('install', (event) => {
+  // A new worker can otherwise copy the previous homepage from the HTTP cache.
+  const requests = PRECACHE_URLS.map((path) =>
+    path === './' || path === './index.html'
+      ? new Request(new URL(path, self.registration.scope), { cache: 'reload' })
+      : path
+  );
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then((cache) => cache.addAll(requests))
       .then(() => self.skipWaiting()),
   );
 });

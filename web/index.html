@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>FapiaoDesk 报销台 — 100% 本地离线数电票查重、多抬头切换、DP 凑额与 A4 拼版工作台</title>
+    <title>FapiaoDesk 电子发票 A4 拼版打印与报销粘贴单 | Offline Invoice Printing</title>
     <meta
       name="description"
-      content="100% 本地离线数电票 (XML / OFD / PDF / 发票截图二维码) 与行程单报销工作台：pdfjs-dist 中文 PDF 解析、微信发票截图二维码本地扫描、浏览器外部请求记录、20位票号跨月防重、多公司抬头切换、DP 凑额与 A4 拼版打印。"
+      content="本地解析 12306 铁路电子客票 XML/PDF，核对重复的航空行程单，生成带人民币大写金额的费用报销粘贴单。电子发票 A4 拼版打印，全程不上传原件。Check duplicates and print Chinese e-invoices offline."
     />
     <meta name="theme-color" content="#0C0C0E" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -17,46 +17,40 @@
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="apple-touch-icon" sizes="192x192" href="./assets/icon-192.png" />
 
-    <!-- OpenGraph -->
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="FapiaoDesk" />
+    <meta property="og:locale" content="zh_CN" />
     <meta property="og:url" content="https://xixihhhh.github.io/fapiaodesk/" />
-    <meta property="og:title" content="FapiaoDesk 报销台 — 100% Offline Chinese E-Invoice Workbench" />
-    <meta
-      property="og:description"
-      content="Zero-upload offline Chinese digital invoice (XML/OFD/PDF/QR) duplicate blocker, multi-company tax-ID switcher, exact DP budget matcher, lossless A4 imposition & Finance Excel export."
-    />
-    <meta
-      property="og:image"
-      content="https://xixihhhh.github.io/fapiaodesk/assets/social-preview.png"
-    />
+    <meta property="og:title" content="FapiaoDesk 电子发票 A4 拼版打印与报销粘贴单 | Offline Invoice Printing" />
+    <meta property="og:description" content="本地解析 12306 铁路电子客票 XML/PDF，核对重复的航空行程单，生成带人民币大写金额的费用报销粘贴单。电子发票 A4 拼版打印，全程不上传原件。Check duplicates and print Chinese e-invoices offline." />
+    <meta property="og:image" content="https://xixihhhh.github.io/fapiaodesk/assets/social-preview.png" />
     <meta property="og:image:width" content="1280" />
     <meta property="og:image:height" content="640" />
-
-    <!-- Twitter Card -->
+    <meta property="og:image:alt" content="FapiaoDesk 电子发票查重与 A4 拼版工作台" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="FapiaoDesk 报销台 — Offline Chinese E-Invoice Workbench" />
-    <meta
-      name="twitter:description"
-      content="100% local-first offline 数电票 XML/OFD/PDF/QR parser, cross-month duplicate blocker, multi-company tax-ID switcher, exact DP budget matcher & lossless A4 imposition."
-    />
-    <meta
-      name="twitter:image"
-      content="https://xixihhhh.github.io/fapiaodesk/assets/social-preview.png"
-    />
+    <meta name="twitter:title" content="FapiaoDesk 电子发票 A4 拼版打印与报销粘贴单 | Offline Invoice Printing" />
+    <meta name="twitter:description" content="本地解析 12306 铁路电子客票 XML/PDF，核对重复的航空行程单，生成带人民币大写金额的费用报销粘贴单。电子发票 A4 拼版打印，全程不上传原件。Check duplicates and print Chinese e-invoices offline." />
+    <meta name="twitter:image" content="https://xixihhhh.github.io/fapiaodesk/assets/social-preview.png" />
+    <meta name="twitter:image:alt" content="FapiaoDesk 电子发票查重与 A4 拼版工作台" />
 
-    <!-- Structured Data (SoftwareApplication) -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
-        "name": "FapiaoDesk (报销台)",
-        "alternateName": "报销台",
-        "softwareVersion": "0.5.0",
+        "name": "FapiaoDesk",
+        "alternateName": [
+          "报销台",
+          "发票桌面"
+        ],
         "applicationCategory": "FinanceApplication",
-        "operatingSystem": "Web (Offline PWA), macOS, Windows, Linux",
+        "operatingSystem": "Web, macOS, Windows, Linux",
+        "softwareVersion": "0.5.0",
+        "inLanguage": [
+          "zh-CN",
+          "en"
+        ],
         "url": "https://xixihhhh.github.io/fapiaodesk/",
         "downloadUrl": "https://github.com/xixihhhh/fapiaodesk/releases/latest",
-        "codeRepository": "https://github.com/xixihhhh/fapiaodesk",
         "screenshot": "https://xixihhhh.github.io/fapiaodesk/assets/social-preview.png",
         "license": "https://opensource.org/licenses/MIT",
         "isAccessibleForFree": true,
@@ -65,22 +59,227 @@
           "price": "0",
           "priceCurrency": "CNY"
         },
-        "description": "100% local-first offline Chinese digital invoice (数电票 XML / OFD / PDF / QR) and ride-hailing itinerary reimbursement workbench with 1-click Finance Reimbursement ZIP Bundle, Enterprise Reimbursement Policy Engine, cross-month 20-digit duplicate blocking, multi-company tax-ID switcher, exact integer-cent DP budget matcher, lossless A4 imposition, and Finance Excel export.",
+        "description": "本地解析 12306 铁路电子客票 XML/PDF，核对重复的航空行程单，生成带人民币大写金额的费用报销粘贴单。电子发票 A4 拼版打印，全程不上传原件。Check duplicates and print Chinese e-invoices offline.",
         "featureList": [
-          "1-Click Pure-Local Finance Reimbursement Bundle (.zip): 01_报销明细汇总.xlsx + 02_A4省纸排版打印.pdf + 03_原始发票凭证/ with sanitized renamed originals",
-          "Enterprise Reimbursement Policy Engine (Standard / Strict / Custom): cross-year blocker, stale invoice warning, dining/transport/lodging single & daily caps, corporate tax-ID gate",
-          "100% Offline Installable PWA with browser resource request counts & In-App WebView Guard",
-          "Real CJK PDF Extraction (pdfjs-dist + Local Bundled Worker & GB CMaps) & Encrypted Password-Protected PDF Local Unlock Modal",
-          "Direct Invoice Screenshot & Clipboard Ctrl+V/Cmd+V QR-Code Scanner (BarcodeDetector + Pure-JS jsQR)",
-          "Multi-Company Buyer Tax-ID Profile Switcher & Cross-Month 20-Digit Duplicate-Claim Blocker with JSON Backup & Restore",
-          "Sub-2ms Exact Integer-Cent Dynamic Programming Budget Matcher & Lossless A4 2-Up / 4-Up Imposition PDF",
-          "390px Mobile Responsive Bottom-Tab Navigation with iPhone Safe-Area Support"
+          "12306 铁路电子客票 XML、XBRL 与可选中文字的 PDF 解析",
+          "航空行程单去重，按发票号码或客票号核对本批与历史台账",
+          "电子发票 A4 拼版打印，支持双联、四联和装订留白",
+          "费用报销粘贴单自动填写人民币大写金额",
+          "纯本地离线处理，导出报销 PDF、Excel 明细和原件压缩包"
         ]
       }
     </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "同一张火车票有 XML 和 PDF，会算两次吗？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "如果两份文件解析出的发票号码或客票号相同，工作台会拦截重复票。请对照原件，确认只有一份计入报销金额。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "扫描件也能直接生成报销粘贴单吗？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "纯图片 PDF 可能读不到票号和金额。优先使用原始 XML 或可选中文字的 PDF，发票截图可尝试识别二维码。打印前请核对每张票的金额。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "断网后能处理发票吗？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "可以。首次联网打开工作台，等离线资源缓存完成后再断网。文件在浏览器本地解析，不上传发票。原件仅在当前会话中保留，请在刷新前打包。"
+            }
+          }
+        ]
+      }
+    </script>
+
+    <style>
+      /* Scope the guide to the subtree React replaces on first render. */
+      #fd-guide {
+        --paper: #fff;
+        --rule: #d9d6cb;
+        --muted: #55534c;
+        --accent: #b61d1d;
+        background: #f7f6f2;
+        color: #101012;
+        font: 16px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+      }
+      #fd-guide * { box-sizing: border-box; margin: 0; }
+      #fd-guide header {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-height: 52px;
+        padding: 0 14px;
+        background: var(--paper);
+        border-bottom: 1px solid var(--rule);
+      }
+      #fd-guide header strong { font-size: 15px; }
+      #fd-guide header span { color: var(--muted); font-size: 13px; }
+      #fd-guide a { color: inherit; text-decoration: underline; text-underline-offset: 4px; }
+      #fd-guide a:hover { color: var(--accent); }
+      #fd-guide header a { margin-left: auto; padding-block: 10px; font-size: 14px; }
+      #fd-guide main { max-width: 1180px; margin: auto; padding: 0 32px; }
+      #fd-guide h1 { font-size: clamp(29px, 3.3vw, 46px); line-height: 1.25; font-weight: 700; }
+      #fd-guide h2 { font-size: 21px; line-height: 1.4; font-weight: 700; }
+      #fd-guide p { margin-top: 10px; }
+      #fd-guide p[lang] { color: var(--muted); font-size: 15px; line-height: 1.5; }
+      #fd-guide .intro, #fd-guide .help { display: grid; gap: 6%; }
+      #fd-guide .intro { grid-template-columns: 1fr 33%; align-items: center; padding: 46px 0; }
+      #fd-guide h1 + p { margin-top: 18px; font-size: 18px; }
+      #fd-guide .intro a {
+        display: inline-block;
+        margin-top: 22px;
+        padding: 10px 18px;
+        background: #141416;
+        color: #fff;
+        font-size: 15px;
+        font-weight: 600;
+        text-decoration: none;
+        border-radius: 5px;
+      }
+      #fd-guide .intro a:hover { background: #a01b1b; }
+      #fd-guide figure {
+        background: var(--paper);
+        border: 1px solid var(--rule);
+        padding: 18px 22px;
+        border-left: 1px dashed #a8a59b;
+        box-shadow: 0 3px 8px #1111;
+      }
+      #fd-guide table { width: 100%; border-spacing: 0; font-size: 15px; }
+      #fd-guide caption { text-align: left; padding-bottom: 10px; font-weight: 700; font-size: 18px; }
+      #fd-guide caption span { float: right; color: var(--muted); font-size: 13px; font-weight: 400; }
+      #fd-guide :is(th, td) { border-top: 1px solid var(--rule); }
+      #fd-guide th { text-align: left; font-weight: 400; padding: 7px 0; }
+      #fd-guide td { text-align: right; }
+      #fd-guide tfoot tr:first-child > * { border-top: 1px solid var(--muted); }
+      #fd-guide tfoot td { color: var(--accent); font-weight: 700; font-size: 22px; }
+      #fd-guide td[colspan] { padding-top: 9px; font-size: 14px; }
+      #fd-guide .features { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+      #fd-guide article { padding: 20px; background: var(--paper); border: 1px solid var(--rule); border-radius: 7px; }
+      #fd-guide article h2 { font-size: 18px; }
+      #fd-guide .help { grid-template-columns: 40% 1fr; padding: 40px 0; }
+      #fd-guide .help h2 { border-bottom: 1px solid; padding-bottom: 10px; }
+      #fd-guide ol { list-style: decimal; padding-left: 1.4em; }
+      #fd-guide li, #fd-guide dt { margin-top: 16px; }
+      #fd-guide li::marker { font-weight: bold; color: var(--accent); }
+      #fd-guide dt, #fd-guide li strong { display: block; font-weight: 650; }
+      #fd-guide dd, #fd-guide li { color: var(--muted); }
+      #fd-guide li strong { color: #101012; }
+      #fd-guide footer { border-top: 1px solid var(--rule); padding: 14px 0 36px; }
+      /* Avoid a flash on fast mounts. Without scripts the guide paints immediately. */
+      @media (scripting: enabled) {
+        html:has(script[type="module"]) #fd-guide main { animation: fd-reveal 120ms 180ms backwards; }
+        @keyframes fd-reveal { from { opacity: 0; } }
+      }
+      @media (max-width: 960px) {
+        #fd-guide .features { grid-template-columns: repeat(2, 1fr); }
+        #fd-guide .intro { grid-template-columns: 1fr 310px; gap: 24px; }
+      }
+      @media (max-width: 740px) {
+        #fd-guide header { padding: 0 16px; gap: 6px; }
+        #fd-guide main { padding: 0 18px; }
+        #fd-guide .intro, #fd-guide .help { grid-template-columns: 1fr; gap: 24px; padding: 28px 0; }
+        #fd-guide h1 + p { font-size: 16px; margin-top: 12px; }
+      }
+      @media (max-width: 560px) {
+        #fd-guide h1 { font-size: clamp(22px, 7.1vw, 30px); }
+        #fd-guide .features { grid-template-columns: 1fr; }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="fd-guide">
+        <header>
+          <img src="./favicon.svg" alt="" width="26" height="26" />
+          <strong>FapiaoDesk</strong>
+          <span>报销台</span>
+          <a href="https://github.com/xixihhhh/fapiaodesk/blob/main/README.zh-CN.md">使用指南</a>
+        </header>
+        <main>
+          <div class="intro">
+            <div>
+              <h1>电子发票 A4 拼版打印</h1>
+              <p>把火车票、航空行程单和电子发票拖进 FapiaoDesk，在本机查重、排版，生成带人民币大写金额的费用报销粘贴单。</p>
+              <p lang="en">Check Chinese e-invoices and travel receipts for duplicates, then print two or four per A4 sheet. Your files stay on this device.</p>
+              <a href="https://github.com/xixihhhh/fapiaodesk/releases/latest">下载离线命令行包 · GitHub ↗</a>
+            </div>
+            <figure>
+              <table>
+                <caption>费用报销粘贴单 <span>示例</span></caption>
+                <tbody>
+                  <tr><th scope="row">铁路电子客票</th><td>¥553.00</td></tr>
+                  <tr><th scope="row">航空行程单</th><td>¥681.56</td></tr>
+                </tbody>
+                <tfoot>
+                  <tr><th scope="row">合计 · 2 张</th><td>¥1,234.56</td></tr>
+                  <tr><td colspan="2">壹仟贰佰叁拾肆元伍角陆分</td></tr>
+                </tfoot>
+              </table>
+            </figure>
+          </div>
+          <section class="features" aria-label="核心功能">
+            <article>
+              <h2>读懂差旅客票</h2>
+              <p>导入 12306 铁路电子客票 XML、XBRL 或可选中文字的 PDF，核对旅客姓名、出行日期、车次和起讫站。</p>
+              <p lang="en">Review rail journeys and individual flight segments before filing.</p>
+            </article>
+            <article>
+              <h2>航空行程单去重</h2>
+              <p>按发票号码和客票号查重。即使同一份行程单改过文件名，也能与本批票据和历史台账比对。</p>
+              <p lang="en">Match invoice and ticket numbers across files and previous claims.</p>
+            </article>
+            <article>
+              <h2>排好 A4 打印页</h2>
+              <p>双联让票面更易读，四联更省纸。打印前可在预览中检查裁切线，左侧默认留出 15 毫米装订边。</p>
+              <p lang="en">Check the cut lines and binding margin on screen before printing your PDF.</p>
+            </article>
+            <article>
+              <h2>生成报销粘贴单</h2>
+              <p>按选中的票据合计到分，自动填写人民币大写金额。封面可单独导出为 HTML 或 PDF，也能放在拼版首页。</p>
+              <p lang="en">Export a cover sheet with the total in figures and Chinese words.</p>
+            </article>
+          </section>
+          <div class="help">
+            <section>
+              <h2>从导入到交单</h2>
+              <ol>
+                <li><strong>选好报销单位</strong>启用 JavaScript 打开工作台，设置公司抬头、税号、部门和报销人。可先用演示批次熟悉流程。</li>
+                <li><strong>对照原件查重</strong>拖入 XML、OFD、PDF 或发票二维码截图。首次导入会替换演示数据，展开客票明细逐项核对，处理重复票和抬头不符的提示。</li>
+                <li><strong>预览并打包</strong>勾选要报销的票据，确认大写金额和页数。刷新前下载 ZIP，保存明细 Excel、拼版 PDF、粘贴单和选中的原件。</li>
+              </ol>
+            </section>
+            <section>
+              <h2>常见问题</h2>
+              <dl>
+                <dt>同一张火车票有 XML 和 PDF，会算两次吗？</dt>
+                <dd>如果两份文件解析出的发票号码或客票号相同，工作台会拦截重复票。请对照原件，确认只有一份计入报销金额。</dd>
+                <dt>扫描件也能直接生成报销粘贴单吗？</dt>
+                <dd>纯图片 PDF 可能读不到票号和金额。优先使用原始 XML 或可选中文字的 PDF，发票截图可尝试识别二维码。打印前请核对每张票的金额。</dd>
+                <dt>断网后能处理发票吗？</dt>
+                <dd>可以。首次联网打开工作台，等离线资源缓存完成后再断网。文件在浏览器本地解析，不上传发票。原件仅在当前会话中保留，请在刷新前打包。</dd>
+              </dl>
+            </section>
+          </div>
+          <footer>
+            <p>仅负责本地文件解析与 A4 排版，不替代企业财税合规审核。</p>
+            <p lang="en">Keep the originals. Your finance team still needs to review the claim. <a href="https://github.com/xixihhhh/fapiaodesk#readme">English guide</a></p>
+          </footer>
+        </main>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
