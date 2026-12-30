@@ -1,0 +1,55 @@
+name: Anonymized invoice sample / 脱敏票据样本
+description: Report an invoice, rail or flight parsing error with a redacted XML fragment or field error. 提交脱敏结构或字段报错。
+title: "[Parser] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public.** Recreate only the failing structure in a blank file. Never upload original XML, OFD, PDF, images, QR codes or download links.
+        **提交后所有人可见。** 请在空白文件中仿写异常结构，切勿上传原票、截图、二维码或下载链接。无法确认已脱敏时请勿提交。
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Check before pasting / 粘贴前逐项确认
+      options:
+        - label: I removed buyer and seller names, tax IDs, personal names, ID and passport numbers. 已删除购销双方名称、纳税人识别号、姓名、身份证号和护照号。
+          required: true
+        - label: I removed invoice and ticket numbers, order IDs, verification codes, signatures and payment details. 已删除发票号码、票号、订单号、校验码、签名和支付信息。
+          required: true
+        - label: I removed contact and travel details, dates, amounts and identifying metadata from all fields and errors. 已从字段和报错中删除联系方式、行程、日期、金额及可识别身份的元数据。
+          required: true
+        - label: I am sharing only a redacted XML structure or field error, with no files or links. 仅提交脱敏 XML 结构或字段报错，无附件和链接。
+          required: true
+  - type: dropdown
+    id: document
+    attributes:
+      label: Document type / 票据类型
+      options:
+        - Electronic invoice / 电子发票
+        - Railway e-ticket / 铁路电子客票
+        - Flight e-itinerary / 航空运输电子客票行程单
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: Source format / 原文件格式
+      options:
+        - XML
+        - OFD
+        - PDF
+        - Other / 其他
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Redacted XML structure or field error / 脱敏 XML 结构或字段报错
+      description: Use empty tags and remove attributes, comments and encoded content. For a field error give only the field and what went wrong. 仅保留空标签，去掉属性、注释与编码内容。报错只写字段名和异常表现。
+      render: text
+      placeholder: |
+        <Invoice><Details><TaxAmount/></Details></Invoice>
+        或 TaxAmount 字段存在，导入后显示缺失
+    validations:
+      required: true
